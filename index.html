@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.9.1 (Cloud Sync)</title>
+    <title>ML Travel - V11.10 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -666,7 +666,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.9.1 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.10 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -893,6 +893,106 @@
             </section>;
         }
 
+        let leafletReady;
+        function loadRouteMap() {
+            if(window.L) return Promise.resolve(window.L);
+            if(!leafletReady) leafletReady=new Promise((resolve,reject)=>{
+                if(!document.getElementById('route-map-css')){
+                    const css=document.createElement('link');css.id='route-map-css';css.rel='stylesheet';
+                    css.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+                }
+                const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+                script.onload=()=>resolve(window.L);script.onerror=()=>{script.remove();leafletReady=null;reject(Error('地圖未能載入'));};
+                document.head.appendChild(script);
+            });
+            return leafletReady;
+        }
+        const mapCache=new Map();
+        async function mapJSON(url,signal) {
+            const timer=new AbortController();
+            const abort=()=>timer.abort();
+            if(signal.aborted) abort();
+            signal.addEventListener('abort',abort);
+            const limit=setTimeout(abort,9000);
+            try{
+                const res=await fetch(url,{signal:timer.signal,credentials:'omit'});
+                if(!res.ok) throw Error(String(res.status));
+                return await res.json();
+            }finally{clearTimeout(limit);signal.removeEventListener('abort',abort);}
+        }
+        async function locateStop(stop,signal) {
+            const q=(stop.address||stop.title||'').trim();
+            if(!q) return null;
+            const coords=q.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+            if(coords && Math.abs(+coords[1])<=85 && Math.abs(+coords[2])<=180)return [+coords[1],+coords[2]];
+            if(mapCache.has(q))return mapCache.get(q);
+            const params=new URLSearchParams({SingleLine:q,f:'json',outSR:'4326',maxLocations:'1'});
+            const data=await mapJSON('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?'+params,signal);
+            if(data.error)throw Error('地點搜尋服務暫時未能使用');
+            const hit=data.candidates?.[0];
+            if(!hit || hit.score<85 || !Number.isFinite(hit.location?.y)||!Number.isFinite(hit.location?.x))return null;
+            const point=[hit.location.y,hit.location.x];mapCache.set(q,point);return point;
+        }
+        function TripRouteMap({trip}) {
+            const [scope,setScope]=useState('all'),[enabled,enable]=useState(false),[attempt,retry]=useState(0),[message,status]=useState('');
+            const canvas=useRef(null);
+            const stops=[];
+            for(let d=1;d<=trip.totalDays;d++)if(scope==='all'||String(d)===scope)dayStops(trip,d).forEach(i=>stops.push({day:d,title:i.title,address:i.address}));
+            const signature=JSON.stringify(stops);
+            useEffect(()=>{
+                if(!enabled || !canvas.current)return;
+                let disposed=false,map;
+                const controller=new AbortController(),signal=controller.signal;
+                const colors=['#3773b5','#a15b34','#31865a','#805ca1','#a44e73','#47777e'];
+                async function draw(){
+                    status('定位中…');
+                    const L=await loadRouteMap();if(disposed)return;
+                    map=L.map(canvas.current,{scrollWheelZoom:false}).setView([20,0],2);
+                    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+                    const missing=[],points=[],legs=[];let last=null,approx=0;
+                    for(const [n,s] of stops.entries()){
+                        let point;
+                        try{point=await locateStop(s,signal);}catch(e){point=null;}
+                        if(disposed)return;
+                        if(!point){missing.push('D'+s.day+' '+s.title);last=null;continue;}
+                        const color=colors[(s.day-1)%colors.length],label=document.createElement('span');label.textContent='D'+s.day+' · '+s.title;
+                        L.circleMarker(point,{radius:7,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).addTo(map).bindTooltip(label);
+                        points.push(point);
+                        if(last)legs.push({start:last,end:point,color});
+                        last=point;
+                    }
+                    if(points.length===1)map.setView(points[0],14);
+                    else if(points.length>1)map.fitBounds(points,{padding:[22,22],maxZoom:15});
+                    status('已定位 '+points.length+' / '+stops.length+' 站，載入駕車路線中…');
+                    for(const leg of legs){
+                        const {start,end,color}=leg;
+                        const key='road:'+start.join(',')+';'+end.join(',');
+                        let line=mapCache.get(key);
+                        if(!line)try{
+                            const path=[start,end].map(([y,x])=>x+','+y).join(';');
+                            const data=await mapJSON('https://router.project-osrm.org/route/v1/driving/'+path+'?overview=simplified&geometries=geojson',signal);
+                            line=data.routes?.[0]?.geometry?.coordinates?.map(([x,y])=>[y,x]);
+                            if(line?.length)mapCache.set(key,line);
+                        }catch(e){}
+                        if(disposed)return;
+                        const road=line?.length>0;
+                        if(!road)approx++;
+                        L.polyline(road?line:[start,end],{color,weight:3,dashArray:road?null:'5 7',interactive:false}).addTo(map);
+                    }
+                    const details=['已定位 '+points.length+' / '+stops.length+' 站'];
+                    if(approx)details.push('虛線：'+approx+' 段未取得駕車路線');
+                    if(missing.length)details.push('未定位：'+missing.join('、'));
+                    status(details.join(' · '));
+                }
+                draw().catch(()=>{if(!disposed)status('地圖暫時未能載入，請重試。');});
+                return ()=>{disposed=true;controller.abort();if(map)map.remove();};
+            },[scope,signature,enabled,attempt]);
+            return <section className="modern-card p-4 mb-4"><h2 className="text-sm">行程地圖</h2>
+                <label className="text-xs">路線範圍<select className="detail-input" value={scope} onChange={e=>setScope(e.target.value)}><option value="all">全程</option>{Array.from({length:trip.totalDays},(_,n)=><option key={n} value={String(n+1)}>Day {n+1}</option>)}</select></label>
+                {!stops.length?<p className="text-xs">此範圍暫無行程站點</p>:!enabled?<><p className="text-xs text-gray-500">載入時會用站點地址或名稱定位，再按行程次序查詢駕車路線。</p><button className="text-blue-600 py-2" onClick={()=>enable(true)}>顯示地圖</button></>:<><div ref={canvas} style={{height:300,position:'relative',zIndex:0}} aria-label="行程路線地圖"/><p role="status" className="text-xs mt-2">{message}</p><button className="text-xs text-blue-600" onClick={()=>retry(attempt+1)}>重新載入</button></>}
+            </section>;
+        }
+
         function safeBookingURL(file) {
             const url=file?.data || '';
             if(/^https:\/\//i.test(url)) return url;
@@ -1017,6 +1117,7 @@
                         {trip.cloudId && <p className="sync-label mt-2" data-state={online ? syncStatus[trip.cloudId]?.state : 'offline'}>{syncLabel(syncStatus[trip.cloudId], online)}</p>}
                     </div>
                     <div className="grid grid-cols-1 gap-3">
+                        <TripRouteMap trip={trip}/>
                         <OfflinePack trip={trip}/>
                         <TodayDashboard updateTrip={updateTrip} trip={trip} open={()=>setView('itinerary')} />
                         <FeatureTab icon="📅" title="Schedule" color="bg-blue-500" onClick={()=>setView('itinerary')} />
