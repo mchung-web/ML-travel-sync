@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.9 (Cloud Sync)</title>
+    <title>ML Travel - V11.9.1 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -589,6 +589,7 @@
                     case 'shopping': return <ShoppingView {...props} />;
                     case 'expenses': return <ExpensesView {...props} />;
                     case 'converter': return <ConverterView {...props} />;
+                    case 'photos': return <PhotosView {...props} />;
                     case 'packing': return <PackingView {...props} />;
                     default: return <ListView trips={trips} setTrips={setTrips} setView={setView} setActiveId={setActiveId} joinTrip={joinTrip} importTrips={importTrips} syncStatus={syncStatus} online={online} storageStatus={storageStatus} />;
                 }
@@ -665,7 +666,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.9 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.9.1 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1024,6 +1025,7 @@
                         <FeatureTab icon="💰" title="Expenses" color="bg-orange-500" onClick={()=>setView('expenses')} />
                         <FeatureTab icon="💱" title="Exchange" color="bg-teal-500" onClick={()=>setView('converter')} />
                         <FeatureTab icon="🧳" title="Packing" color="bg-emerald-500" onClick={()=>setView('packing')} />
+                        <FeatureTab title="OOTD / Photos" onClick={()=>setView('photos')} />
                     </div>
                     {editingHeader && (
                         <div className="fixed inset-0 bg-black/40 z-[100] flex items-center justify-center p-4" role="presentation">
@@ -1052,6 +1054,7 @@
         }
 
         const featurePaths = {
+            'OOTD / Photos':'M3 6h4l2-3h6l2 3h4v14H3z M16 13a4 4 0 11-8 0 4 4 0 018 0',
             Schedule: 'M5 4h14v16H5z M5 9h14 M9 2v4 M15 2v4',
             Bookings: 'M6 3h9l3 3v15H6z M14 3v5h4 M9 12h6 M9 16h6',
             'Shopping List': 'M4 8h16l-1 13H5z M8 8V6a4 4 0 018 0v2',
@@ -1070,12 +1073,54 @@
         );
 
         // --- 3. 每日行程 ---
+        function PhotosView({trip, setView, updateTrip, setIsUploading}) {
+            const [day,setDay]=useState(()=>{const d=tripDayToday(trip);return d>=1 && d<=trip.totalDays?d:1;});
+            const [previewImg,setPreviewImg]=useState(null);
+            const photos=(trip.dailyPhotos||{})[day]||[];
+            return <main className="safe-top min-h-screen bg-white p-6">
+                <header className="flex items-center gap-4 my-4"><button aria-label="返回旅程" onClick={()=>setView('detail')}>❮</button><h2>OOTD / Photos</h2></header>
+                <label className="block text-xs">相簿日期<select className="detail-input" value={day} onChange={e=>setDay(Number(e.target.value))}>{Array.from({length:trip.totalDays+1},(_,n)=><option key={n} value={n+1}>{n===trip.totalDays?'備用行程':'Day '+(n+1)+' · '+new Date(Date.parse(trip.startDate+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)}</option>)}</select></label>
+                        <div className="modern-card p-4">
+                            <div className="flex justify-between items-center mb-3">
+                                <h3 className="font-black text-[10px] text-gray-400 uppercase tracking-widest">當日相片</h3>
+                                <span className="text-[10px] font-bold text-gray-300">{photos.length} / 5</span>
+                            </div>
+                            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                                {photos.map((p, i) => (
+                                    <div key={i} className="relative flex-shrink-0">
+                                        <img src={p.data} className="w-20 h-20 object-cover rounded-xl shadow-sm" onClick={()=>setPreviewImg(p.data)} />
+                                        <button onClick={()=>{
+                                            const current = [...photos]; current.splice(i, 1);
+                                            updateTrip({ dailyPhotos: {...trip.dailyPhotos, [day]: current} });
+                                        }} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-5 h-5 text-[10px] flex items-center justify-center">✕</button>
+                                    </div>
+                                ))}
+                                {photos.length < 5 && (
+                                    <label className="w-20 h-20 border-2 border-dashed border-gray-200 rounded-xl flex items-center justify-center text-gray-300 ios-btn">
+                                        ＋<input type="file" accept="image/*" hidden onChange={(e)=>{
+                                            if(e.target.files[0]) {
+                                                processFile(e.target.files[0], (res) => updateTrip({ dailyPhotos: {...(trip.dailyPhotos||{}), [day]: [...photos, res]} }), setIsUploading);
+                                            }
+                                        }} />
+                                    </label>
+                                )}
+                            </div>
+                        </div>
+
+                    {previewImg && (
+                        <div className="fixed inset-0 bg-black/95 z-[100] flex items-center justify-center p-4" onClick={()=>setPreviewImg(null)}>
+                            <img src={previewImg} className="max-w-full max-h-[80vh] object-contain rounded-lg" />
+                        </div>
+                    )}
+            </main>;
+        }
+
         function ItineraryView({ trip, updateTrip, setView, setIsUploading }) {
             const [day, setDay] = useState(() => { const d = tripDayToday(trip); return d >= 1 && d <= trip.totalDays ? d : 1; });
             const [form, setForm] = useState({ title: "", time: "09:00", address: "", category: "景點", note: "", day: 1 });
             const [editingId, setEditingId] = useState(null);
             const [navTarget, setNavTarget] = useState(null);
-            const [previewImg, setPreviewImg] = useState(null);
+
             
             const editStart=useRef(null);
             const [linkedFile,showLinkedFile]=useState(null);
@@ -1112,7 +1157,7 @@
                 const itinerary = reorderStops(trip, day, from, to);
                 if (itinerary !== trip.itinerary) { remember(itinerary, null); if (!isSpareDay) showPreview(day); }
             };
-            const photos = (trip.dailyPhotos || {})[day] || [];
+
 
             const getDayLabel = (d) => {
                 if (d > trip.totalDays) return "備用行程區";
@@ -1150,33 +1195,6 @@
                     </div>
 
                     <div className="p-6 space-y-6">
-                        <div className="modern-card p-4">
-                            <div className="flex justify-between items-center mb-3">
-                                <h3 className="font-black text-[10px] text-gray-400 uppercase tracking-widest">OOTD / Photos</h3>
-                                <span className="text-[10px] font-bold text-gray-300">{photos.length} / 5</span>
-                            </div>
-                            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                                {photos.map((p, i) => (
-                                    <div key={i} className="relative flex-shrink-0">
-                                        <img src={p.data} className="w-20 h-20 object-cover rounded-xl shadow-sm" onClick={()=>setPreviewImg(p.data)} />
-                                        <button onClick={()=>{
-                                            const current = [...photos]; current.splice(i, 1);
-                                            updateTrip({ dailyPhotos: {...trip.dailyPhotos, [day]: current} });
-                                        }} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-5 h-5 text-[10px] flex items-center justify-center">✕</button>
-                                    </div>
-                                ))}
-                                {photos.length < 5 && (
-                                    <label className="w-20 h-20 border-2 border-dashed border-gray-200 rounded-xl flex items-center justify-center text-gray-300 ios-btn">
-                                        ＋<input type="file" accept="image/*" hidden onChange={(e)=>{
-                                            if(e.target.files[0]) {
-                                                processFile(e.target.files[0], (res) => updateTrip({ dailyPhotos: {...(trip.dailyPhotos||{}), [day]: [...photos, res]} }), setIsUploading);
-                                            }
-                                        }} />
-                                    </label>
-                                )}
-                            </div>
-                        </div>
-
                         <div className="space-y-4">
                             {undoReady && <button onClick={restore} className="text-xs text-blue-600 p-2">{undo.removed?'撤銷刪除':'復原上一個排序'}</button>}
                             {!isSpareDay && list.length>0 && <section className="modern-card p-4 text-sm">
@@ -1267,11 +1285,7 @@
                     </div>
 
                     {linkedFile && <section role="dialog" aria-label="預訂文件" className="fixed inset-0 z-[110] bg-white safe-top p-4 overflow-auto"><button className="p-3" onClick={()=>showLinkedFile(null)}>❮ 返回行程</button><h3>{linkedFile.title}</h3><p>{linkedFile.cat}</p>{!linkedFile.file?.data?<p>此預訂尚未附上文件</p>:linkedFile.file.type==='pdf'?<iframe title={linkedFile.title} sandbox="" src={safeBookingURL(linkedFile.file)} className="w-full h-[75vh]"/>:<img alt={linkedFile.title} src={safeBookingURL(linkedFile.file)} className="w-full"/>}</section>}
-                    {previewImg && (
-                        <div className="fixed inset-0 bg-black/95 z-[100] flex items-center justify-center p-4" onClick={()=>setPreviewImg(null)}>
-                            <img src={previewImg} className="max-w-full max-h-[80vh] object-contain rounded-lg" />
-                        </div>
-                    )}
+
                 </div>
             );
         }
