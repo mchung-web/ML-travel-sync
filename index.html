@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - Giraffe V11.5 (Cloud Sync)</title>
+    <title>ML Travel - V11.6 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
     
+
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
-    
     <style>
         :root { --ios-bg: #F2F2F7; }
         body { background-color: var(--ios-bg); font-family: -apple-system, sans-serif; margin: 0; -webkit-tap-highlight-color: transparent; color: #1c1c1e; }
@@ -28,6 +28,62 @@
         .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 90; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
         .overlay.show { opacity: 1; pointer-events: auto; }
         .map-grid-btn { background: white; padding: 16px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid #EEE; }
+        /* V11.6: restrained, editorial visual treatment; layout and controls unchanged. */
+        :root { --ios-bg: #f5f6f7; --ink: #252b33; --accent: #42576c; }
+        body { color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+        .modern-card { border-radius: 12px; border: 1px solid #e1e5e9; box-shadow: none; }
+        .detail-input { border-radius: 8px; border-color: #dce1e6; }
+        .action-sheet { border-radius: 18px 18px 0 0; }
+        .map-grid-btn { border-radius: 12px; box-shadow: none; }
+        #root .font-black { font-weight: 600 !important; }
+        #root .font-bold { font-weight: 500 !important; }
+        #root .shadow-lg, #root .shadow-xl, #root .shadow-md, #root .shadow-sm, #root .shadow-inner, #root .shadow-2xl { box-shadow: none !important; }
+        #root .rounded-2xl, #root .rounded-3xl, #root [class*="rounded-[28px]"], #root [class*="rounded-[32px]"] { border-radius: 12px !important; }
+        #root .text-gray-200, #root .text-gray-300, #root .text-gray-400 { color: #6c7782 !important; }
+        #root .bg-blue-600, #root .bg-blue-500, #root .bg-indigo-500, #root .bg-pink-500, #root .bg-orange-500, #root .bg-teal-500, #root .bg-emerald-500 { background-color: var(--accent) !important; }
+        #root .text-blue-600, #root .text-blue-500, #root .text-indigo-600, #root .text-indigo-500, #root .text-pink-600, #root .text-pink-500, #root .text-orange-600, #root .text-orange-500, #root .text-emerald-600, #root .text-emerald-500 { color: var(--accent) !important; }
+        #root .bg-blue-50, #root .bg-indigo-50, #root .bg-pink-50, #root .bg-orange-50, #root .bg-emerald-50 { background-color: #eef2f5 !important; }
+        #root .bg-blue-100, #root .bg-pink-100 { background-color: #e5ebf1 !important; }
+        #root .border-blue-500, #root .border-orange-500, #root .border-pink-500, #root .border-emerald-500, #root .border-indigo-500 { border-color: #aab8c5 !important; }
+        #root .border-blue-200 { border-color: #d4dde5 !important; }
+        .feature-icon { color: var(--accent); background: #eef2f5; border: 1px solid #dce3e9; }
+        /* Compact reading hierarchy; retain 16px editable inputs to avoid iOS focus zoom. */
+        #root { font-size: 14px; line-height: 1.45; }
+        #root .text-lg { font-size: 15px !important; line-height: 1.45 !important; }
+        #root .text-xl { font-size: 17px !important; line-height: 1.4 !important; }
+        #root .text-2xl { font-size: 20px !important; line-height: 1.35 !important; }
+        #root .text-3xl { font-size: 23px !important; line-height: 1.3 !important; }
+        #root .text-4xl { font-size: 28px !important; line-height: 1.25 !important; }
+        #root .text-xs { font-size: 12px !important; }
+        #root input:not([type="file"]), #root select { font-size: 16px !important; }
+        #root .detail-input { font-size: 16px !important; }
+        #root .feature-icon { width: 36px; height: 36px; flex: 0 0 36px; background: #eef2f5; color: #42576c; border: 0; border-radius: 8px; }
+        #root .feature-row { padding: 12px 15px; min-height: 60px; gap: 12px; text-align: left; }
+        #root .feature-row .feature-title { font-size: 15px; font-weight: 500; color: #252b33; }
+        #root .feature-row .feature-chevron { color: #82909c; width: 16px; height: 16px; margin-left: auto; }
+        #root .bg-teal-600, #root .bg-emerald-600, #root .bg-indigo-600 { background-color: var(--accent) !important; }
+        #root .bg-teal-700 { background-color: #33475c !important; }
+        #root .text-teal-600, #root .text-teal-500, #root .text-indigo-400, #root .text-pink-400 { color: var(--accent) !important; }
+        #root .bg-yellow-500 { background-color: #8b765b !important; }
+        #root .bg-yellow-50 { background-color: #f7f4ee !important; }
+        #root .border-yellow-200 { border-color: #e5dacc !important; }
+        #root .bg-gray-900 { background-color: #283440 !important; }
+        #root .bg-gray-800 { background-color: #354657 !important; }
+        #root .feature-icon svg { width: 19px; height: 19px; }
+        .brand-mark { width: 36px; height: 36px; object-fit: contain; flex-shrink: 0; }
+        .sync-label { font-size: 11px; font-weight: 500; color: #526575; line-height: 1.45; }
+        .sync-label[data-state="error"], .sync-label[data-state="offline"] { color: #9b5638; }
+        /* Category colors are independent of the muted app-wide palette. */
+        #root .category-card { border: 1px solid #dfe3e7; border-left: 3px solid var(--category-line); border-radius: 15px; padding: 13px 14px; }
+        #root .category-title { color: #252b33; font-weight: 600 !important; letter-spacing: .005em; }
+        #root .category-note { display: flex; align-items: flex-start; gap: 6px; font-style: normal; }
+        #root .category-line-icon { width: 15px; height: 15px; flex-shrink: 0; }
+        #root .category-chip, #root .category-nav { border-radius: 5px; }
+        #root .category-ink { color: var(--category-ink); }
+        #root .category-nav { color: var(--category-ink); background: var(--category-tint); border: 1px solid transparent; }
+        #root .category-chip { color: var(--category-ink); background: #fff; border: 1px solid #dfe3e7; display: inline-flex; align-items:center; gap: 4px; }
+        #root .category-chip[aria-pressed="true"] { background: var(--category-tint); border-color: var(--category-line); font-weight: 600 !important; }
+        #root button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     </style>
 </head>
 <body>
@@ -90,12 +146,13 @@
             });
         };
         let revision = 0;
-        const saveTrips = (trips, missing = []) => {
+        const saveTrips = (trips, missing = [], report) => {
             revision = Math.max(Date.now(), revision + 1);
             const codes = Array.from(new Set(trips.filter(t => t.cloudId).map(t => t.cloudId).concat(missing)));
             const fullSaved = writeLocal(DB_KEY, trips);
             const metaSaved = writeLocal(TRIP_META_KEY, { revision, codes, fullSaved });
             return backupOperation({ revision, trips, missing }).then(saved => {
+                if (report) report({ full: Boolean(saved || fullSaved), membership: Boolean(saved || fullSaved || metaSaved) });
                 if (!saved && !fullSaved && !metaSaved) console.warn('No persistent trip storage available');
                 return Boolean(saved || fullSaved || metaSaved);
             });
@@ -117,16 +174,78 @@
             }
             return { trips, pending: pending.filter(code => !trips.some(t => t.cloudId === code)) };
         };
+        // Import backups as data only. Shared identities are never overwritten by an import.
+        const tripArrays = ['itinerary', 'expenses', 'packing', 'bookings', 'shopping'];
+        const validId = id => (typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id.trim().length > 0);
+        const plainRecord = x => x && typeof x === 'object' && !Array.isArray(x);
+        const validateImport = (value) => {
+            if (!Array.isArray(value) || value.length === 0) throw new Error('檔案必須包含至少一個行程');
+            const ids = new Set(), codes = new Set();
+            return value.map(item => {
+                if (!plainRecord(item) || !validId(item.id) || typeof item.name !== 'string' || !item.name.trim() ||
+                    typeof item.startDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.startDate) ||
+                    !Number.isInteger(item.totalDays) || item.totalDays < 1 || item.totalDays > 366 ||
+                    !Number.isFinite(Date.parse(item.startDate)) || new Date(item.startDate).toISOString().slice(0,10) !== item.startDate) throw new Error('行程基本資料不完整');
+                if (ids.has(String(item.id))) throw new Error('檔案含重複行程 ID');
+                ids.add(String(item.id));
+                if (item.cloudId != null && item.cloudId !== '') {
+                    if (typeof item.cloudId !== 'string' || item.cloudId.includes('/') || !item.cloudId.trim()) throw new Error('分享碼格式不正確');
+                    if (codes.has(item.cloudId)) throw new Error('檔案含重複分享碼');
+                    codes.add(item.cloudId);
+                }
+                const trip = {...item};
+                tripArrays.forEach(key => {
+                    if (trip[key] == null) trip[key] = [];
+                    if (!Array.isArray(trip[key]) || trip[key].some(x => !plainRecord(x) || !validId(x.id))) throw new Error('行程明細格式不正確');
+                    if (new Set(trip[key].map(x=>String(x.id))).size !== trip[key].length) throw new Error('行程明細含重複 ID');
+                });
+                if (trip.itinerary.some(x => typeof x.time !== 'string' || typeof x.title !== 'string' || !Number.isInteger(x.day))) throw new Error('每日行程格式不正確');
+                if (trip.expenses.some(x => !Number.isFinite(Number(x.amount)) || typeof x.title !== 'string')) throw new Error('開支格式不正確');
+                if (trip.dailyPhotos == null) trip.dailyPhotos = {};
+                if (!plainRecord(trip.dailyPhotos) || Object.values(trip.dailyPhotos).some(x=>!Array.isArray(x))) throw new Error('相片格式不正確');
+                return trip;
+            });
+        };
+        const mergeImportedTrips = (current, incoming, replaceLocal = false, pending = []) => {
+            const result = replaceLocal ? current.filter(t => t.cloudId) : current.slice();
+            let added = 0, skipped = 0;
+            incoming.forEach(t => {
+                if (result.some(x => String(x.id) === String(t.id) || (t.cloudId && t.cloudId === x.cloudId)) ||
+                    (t.cloudId && pending.includes(t.cloudId))) { skipped++; return; }
+                result.push(t); added++;
+            });
+            return { trips: result, added, skipped };
+        };
+        const syncLabel = (status, online) => {
+            if (!online) return '離線 · 待連線';
+            if (!status) return '連線中';
+            if (status.state === 'error') return '同步失敗 · 請重試';
+            if (status.state === 'pending') return '同步中';
+            if (status.state === 'offline') return '本機快取 · 等待同步';
+            return '已同步 · ' + new Date(status.at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        };
         const GIRAFFE_ICON_URL = "https://cdn-icons-png.flaticon.com/512/2395/2395826.png";
 
         const categoryMeta = {
-            "景點": { icon: "📸", text: "text-blue-600", bg: "bg-blue-50", border: "border-blue-500" },
-            "餐廳": { icon: "🍽️", text: "text-orange-600", bg: "bg-orange-50", border: "border-orange-500" },
-            "交通": { icon: "🚆", text: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-500" },
-            "購物": { icon: "🛍️", text: "text-pink-600", bg: "bg-pink-50", border: "border-pink-500" },
-            "住宿": { icon: "🏨", text: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-500" },
-            "其他": { icon: "📍", text: "text-gray-600", bg: "bg-gray-50", border: "border-gray-500" }
+            "景點": { icon: "📸", text: "text-blue-600", bg: "bg-blue-50", border: "border-blue-500", ink: "#285487", line: "#3773b5", tint: "#edf4fc" },
+            "餐廳": { icon: "🍽️", text: "text-orange-600", bg: "bg-orange-50", border: "border-orange-500", ink: "#934b20", line: "#b56b32", tint: "#fff3e8" },
+            "交通": { icon: "🚆", text: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-500", ink: "#236343", line: "#31865a", tint: "#ebf6ef" },
+            "購物": { icon: "🛍️", text: "text-pink-600", bg: "bg-pink-50", border: "border-pink-500", ink: "#913c60", line: "#b05a7f", tint: "#faedf3" },
+            "住宿": { icon: "🏨", text: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-500", ink: "#65458c", line: "#8263b1", tint: "#f2edf9" },
+            "其他": { icon: "📍", text: "text-gray-600", bg: "bg-gray-50", border: "border-gray-500", ink: "#535961", line: "#727982", tint: "#f1f3f5" }
         };
+
+        const categoryPaths = {
+            "景點": "M4 6h4l2-3h4l2 3h4v14H4z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+            "餐廳": "M5 3v7a3 3 0 0 0 6 0V3 M8 3v19 M18 3c-3 3-3 8 0 9v10 M18 3v9",
+            "交通": "M6 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2 M4 12h16 M8 19l-3 3 M16 19l3 3 M8 15h.01 M16 15h.01",
+            "購物": "M4 8h16l-1 13H5z M8 8V6a4 4 0 0 1 8 0v2",
+            "住宿": "M3 18v-8 M21 18v-8 M3 14h18 M3 20v-2 M21 20v-2 M6 14V8h12v6 M9 8v3 M15 8v3",
+            "其他": "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5",
+            "note": "M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5",
+            "pin": "M20 10c0 5-8 11-8 11s-8-6-8-11a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"
+        };
+        const CategoryLineIcon = ({name}) => <svg className="category-line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={categoryPaths[name] || categoryPaths["其他"]}/></svg>;
 
         // 【安全升級】：支援 Firebase Storage 與 Base64 雙備援機制
         const processFile = async (file, callback, setGlobalLoading) => {
@@ -192,7 +311,43 @@
             const [trips, setTripState] = useState(initialTrips);
             const tripRef = useRef(initialTrips);
             const pendingRef = useRef(pendingCodes);
-            const setTrips = (next) => {
+            const [syncStatus, setSyncStatus] = useState({});
+            const awaitingImportedCloud = useRef(new Set());
+            const [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine !== false);
+            const [storageStatus, setStorageStatus] = useState(null);
+            const saveSequence = useRef(0);
+            const persistTrips = (updated, missing, report) => {
+                const sequence = ++saveSequence.current;
+                return saveTrips(updated, missing, result => {
+                    if (sequence === saveSequence.current) setStorageStatus(result);
+                    if (report) report(result);
+                });
+            };
+            const markSync = (code, state) => setSyncStatus(prev => ({...prev, [code]: {state, at: state === 'synced' ? Date.now() : (prev[code] && prev[code].at)}}));
+            useEffect(() => {
+                const refresh = () => setOnline(typeof navigator === 'undefined' || navigator.onLine !== false);
+                window.addEventListener('online', refresh);
+                window.addEventListener('offline', refresh);
+                return () => { window.removeEventListener('online', refresh); window.removeEventListener('offline', refresh); };
+            }, []);
+            const importTrips = async (incoming, replaceLocal) => {
+                if (replaceLocal && tripRef.current.some(t => !t.cloudId)) {
+                    // A destructive local restore is allowed only after the current data has a complete saved copy.
+                    let safe = false;
+                    await persistTrips(tripRef.current, pendingRef.current, r => { safe = r.full; });
+                    if (!safe) throw new Error('現有本機行程未能完整備份，已取消還原。');
+                }
+                const result = mergeImportedTrips(tripRef.current, incoming, replaceLocal, pendingRef.current);
+                // Import is local-only, even when a backup contains a share code.
+                if (!replaceLocal && result.added === 0) return {...result, durable: true};
+                result.trips.forEach(t => {
+                    if (t.cloudId && !tripRef.current.some(existing => existing.cloudId === t.cloudId)) awaitingImportedCloud.current.add(t.cloudId);
+                });
+                let durability = null;
+                await setTrips(result.trips, r => { durability = r; });
+                return {...result, durable: Boolean(durability && durability.full)};
+            };
+            const setTrips = (next, report) => {
                 const updated = typeof next === 'function' ? next(tripRef.current) : next;
                 if (updated === tripRef.current) return Promise.resolve(true);
                 tripRef.current = updated;
@@ -200,7 +355,7 @@
                 // Keep any offline recovery codes until their cloud records are loaded.
                 pendingRef.current = pendingRef.current.filter(code => !updated.some(t => t.cloudId === code));
                 const missing = pendingRef.current;
-                return saveTrips(updated, missing);
+                return persistTrips(updated, missing, report);
             };
             const [activeId, setActiveId] = useState(null);
             const [rates, setRates] = useState({ HKD:1, JPY:0.051, TWD:0.24, USD:7.8, CNY:1.1, KRW:0.0055, THB:0.22, updateTime: '載入中...' });
@@ -221,7 +376,7 @@
                         } catch (e) { console.warn('Share recovery pending', e); }
                     }
                 };
-                saveTrips(tripRef.current, pendingRef.current);
+                persistTrips(tripRef.current, pendingRef.current);
                 recover();
                 window.addEventListener('online', recover);
                 return () => { cancelled = true; window.removeEventListener('online', recover); };
@@ -233,7 +388,10 @@
                 const cloudTrips = trips.filter(t => t.cloudId);
 
                 cloudTrips.forEach(trip => {
-                    const unsub = db.collection('shared_trips').doc(trip.cloudId).onSnapshot(doc => {
+                    const unsub = db.collection('shared_trips').doc(trip.cloudId).onSnapshot({ includeMetadataChanges: true }, doc => {
+                        const meta = doc.metadata || {};
+                        if (doc.exists && !meta.fromCache && !meta.hasPendingWrites) awaitingImportedCloud.current.delete(trip.cloudId);
+                        markSync(trip.cloudId, meta.hasPendingWrites ? 'pending' : meta.fromCache ? 'offline' : doc.exists ? 'synced' : 'error');
                         if (doc.exists) {
                             const cloudData = { ...doc.data().data, cloudId: trip.cloudId };
                             setTrips(prev => {
@@ -247,7 +405,7 @@
                                 return prev;
                             });
                         }
-                    });
+                    }, error => { console.warn('Sync listener error', error); markSync(trip.cloudId, 'error'); });
                     unsubscribes.push(unsub);
                 });
 
@@ -270,14 +428,19 @@
             const activeTrip = trips.find(t => t.id === activeId);
             
             const updateTrip = (data) => {
-                setTrips(prev => prev.map(t => {
+                const target = tripRef.current.find(t => t.id === activeId);
+                if (target && target.cloudId && awaitingImportedCloud.current.has(target.cloudId)) {
+                    alert('正在核對匯入的共用行程，請待雲端同步完成後再編輯。'); return false;
+                }
+                return setTrips(prev => prev.map(t => {
                     if (t.id === activeId) {
                         const updated = { ...t, ...data };
                         if (updated.cloudId) {
-                            db.collection('shared_trips').doc(updated.cloudId).set({
-                                data: updated,
-                                lastUpdate: Date.now()
-                            }).catch(e => console.error("Firebase 同步錯誤:", e));
+                            const patch = { lastUpdate: Date.now() };
+                            Object.keys(data).forEach(key => { patch['data.' + key] = updated[key]; });
+                            markSync(updated.cloudId, 'pending');
+                            db.collection('shared_trips').doc(updated.cloudId).update(patch)
+                                .catch(e => { console.error("Firebase 同步錯誤:", e); markSync(updated.cloudId, 'error'); });
                         }
                         return updated;
                     }
@@ -319,10 +482,10 @@
             };
 
             const renderView = () => {
-                if (view === 'list') return <ListView trips={trips} setTrips={setTrips} setView={setView} setActiveId={setActiveId} joinTrip={joinTrip} />;
+                if (view === 'list') return <ListView trips={trips} setTrips={setTrips} setView={setView} setActiveId={setActiveId} joinTrip={joinTrip} importTrips={importTrips} syncStatus={syncStatus} online={online} storageStatus={storageStatus} />;
                 if (!activeTrip) return null;
 
-                const props = { trip: activeTrip, updateTrip, setView, rates, shareTrip, setIsUploading };
+                const props = { trip: activeTrip, updateTrip, setView, rates, shareTrip, setIsUploading, syncStatus, online };
                 switch(view) {
                     case 'detail': return <DetailView {...props} />;
                     case 'itinerary': return <ItineraryView {...props} />;
@@ -331,7 +494,7 @@
                     case 'expenses': return <ExpensesView {...props} />;
                     case 'converter': return <ConverterView {...props} />;
                     case 'packing': return <PackingView {...props} />;
-                    default: return <ListView trips={trips} setTrips={setTrips} setView={setView} setActiveId={setActiveId} joinTrip={joinTrip} />;
+                    default: return <ListView trips={trips} setTrips={setTrips} setView={setView} setActiveId={setActiveId} joinTrip={joinTrip} importTrips={importTrips} syncStatus={syncStatus} online={online} storageStatus={storageStatus} />;
                 }
             };
 
@@ -352,19 +515,20 @@
         }
 
         // --- 1. 主列表頁 ---
-        function ListView({ trips, setTrips, setView, setActiveId, joinTrip }) {
+        function ListView({ trips, setTrips, setView, setActiveId, joinTrip, importTrips, syncStatus, online, storageStatus }) {
             const fileInputRef = useRef(null);
             const [showModal, setShowModal] = useState(false);
+            const [importData, setImportData] = useState(null);
             const [newTrip, setNewTrip] = useState({ emoji: "🦒", name: "", date: new Date().toISOString().split('T')[0], days: "5" });
 
             const handleCreateTrip = () => {
                 if(!newTrip.name) return alert("請輸入旅程名稱！");
-                setTrips([...trips, { 
+                setTrips(prev => [...prev, {
                     id: Date.now(), 
                     name: newTrip.name, 
                     startDate: newTrip.date, 
                     totalDays: parseInt(newTrip.days)||1, 
-                    icon: { type: 'emoji', value: newTrip.emoji || "🦒" }, 
+                    icon: { type: 'emoji', value: newTrip.emoji || "🦒" },
                     itinerary:[], expenses:[], packing:[], bookings:[], shopping:[], dailyPhotos:{} 
                 }]);
                 setShowModal(false);
@@ -377,22 +541,35 @@
             };
 
             const importBackup = (e) => {
+                const file = e.target.files[0];
+                e.target.value = '';
+                if (!file) return;
                 const reader = new FileReader();
                 reader.onload = (evt) => {
-                    try {
-                        const data = JSON.parse(evt.target.result);
-                        if (Array.isArray(data) && confirm("還原將覆蓋現有所有行程，確定嗎？")) { setTrips(data); alert("還原成功！"); }
-                    } catch (err) { alert("檔案格式不正確"); }
+                    try { setImportData(validateImport(JSON.parse(evt.target.result))); }
+                    catch (err) { alert('未有匯入任何資料：' + err.message); }
                 };
-                if(e.target.files[0]) reader.readAsText(e.target.files[0]);
+                reader.onerror = () => alert('無法讀取檔案，原有行程不受影響。');
+                reader.readAsText(file);
+            };
+            const confirmImport = async (replaceLocal) => {
+                if (replaceLocal && !confirm('還原會替換未共用的本機行程，已共用行程會保留。請先備份。確定嗎？')) return;
+                if (replaceLocal && trips.length) exportBackup();
+                const incoming = importData;
+                setImportData(null);
+                try {
+                    const result = await importTrips(incoming, replaceLocal);
+                    alert('已匯入 ' + result.added + ' 個行程，略過 ' + result.skipped + ' 個重複行程。' +
+                        (result.durable ? '' : '\n本機完整存檔未確認，請保留 JSON 並立即備份。'));
+                } catch (err) { alert(err.message); }
             };
 
             return (
                 <div className="safe-top p-6 min-h-screen pb-32">
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
-                            <img src={GIRAFFE_ICON_URL} className="w-10 h-10" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.5 Cloud Enabled</p></div>
+                            <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.6 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -406,25 +583,38 @@
                                     <div>
                                         <div className="font-bold text-gray-900 flex items-center gap-2">
                                             {t.name}
-                                            {t.cloudId && <span className="bg-blue-50 text-blue-600 text-[10px] px-2 py-0.5 rounded-md font-black">☁️ 同步中</span>}
+
                                         </div>
                                         <div className="text-gray-400 text-xs font-medium mt-1">{t.startDate} · {t.totalDays}天</div>
+                                        {t.cloudId && <div className="sync-label" data-state={online ? syncStatus[t.cloudId]?.state : 'offline'}>{syncLabel(syncStatus[t.cloudId], online)}</div>}
                                     </div>
                                 </div>
-                                <button onClick={(e)=>{e.stopPropagation(); if(confirm("刪除行程？(雲端備份不受影響)")) setTrips(trips.filter(x=>x.id!==t.id))}} className="text-gray-200 p-2 text-lg">✕</button>
+                                <button onClick={(e)=>{e.stopPropagation(); if(confirm("刪除行程？(雲端備份不受影響)")) setTrips(prev=>prev.filter(x=>x.id!==t.id))}} className="text-gray-200 p-2 text-lg">✕</button>
                             </div>
                         ))}
                     </div>
                     
                     <div className="border-t pt-8">
                         <div className="grid grid-cols-3 gap-3">
-                            <button onClick={exportBackup} className="bg-white border border-gray-200 text-gray-600 py-3 rounded-xl font-bold text-xs ios-btn flex flex-col items-center gap-1"><span>💾</span>備份</button>
-                            <button onClick={() => fileInputRef.current.click()} className="bg-white border border-gray-200 text-gray-600 py-3 rounded-xl font-bold text-xs ios-btn flex flex-col items-center gap-1"><span>📤</span>還原</button>
-                            <button onClick={() => {const code = prompt("請輸入朋友的分享碼:"); if(code) joinTrip(code);}} className="bg-blue-50 border border-blue-200 text-blue-600 py-3 rounded-xl font-black text-xs ios-btn flex flex-col items-center gap-1"><span>☁️</span>加入分享</button>
+                            <button onClick={exportBackup} className="bg-white border border-gray-200 text-gray-600 py-3 rounded-xl font-bold text-xs ios-btn flex flex-col items-center gap-1"><span>↓</span>備份</button>
+                            <button onClick={() => fileInputRef.current.click()} className="bg-white border border-gray-200 text-gray-600 py-3 rounded-xl font-bold text-xs ios-btn flex flex-col items-center gap-1"><span>↑</span>匯入／還原</button>
+                            <button onClick={() => {const code = prompt("請輸入朋友的分享碼:"); if(code) joinTrip(code);}} className="bg-blue-50 border border-blue-200 text-blue-600 py-3 rounded-xl font-black text-xs ios-btn flex flex-col items-center gap-1"><span>＋</span>加入分享</button>
                             <input type="file" ref={fileInputRef} onChange={importBackup} className="hidden" accept=".json" />
                         </div>
                     </div>
 
+                    {storageStatus && !storageStatus.full && <p role="status" className="sync-label mt-3" data-state="error">本機完整存檔未確認，請保留備份。</p>}
+                    {importData && (
+                        <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-6">
+                            <div className="bg-white rounded-2xl p-6 w-full max-w-sm space-y-4">
+                                <h3 className="font-black text-xl">匯入行程</h3>
+                                <p className="text-sm text-gray-600">檔案包含 {importData.length} 個行程。新增模式保留現有行程，略過重複 ID 或分享碼。</p>
+                                <button onClick={()=>confirmImport(false)} className="w-full py-3 bg-blue-600 text-white rounded-xl font-bold">新增行程（保留原有資料）</button>
+                                <button onClick={()=>confirmImport(true)} className="w-full py-3 border border-gray-200 rounded-xl">還原本機行程</button>
+                                <button onClick={()=>setImportData(null)} className="w-full py-2 text-gray-500">取消</button>
+                            </div>
+                        </div>
+                    )}
                     {showModal && (
                         <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-6 backdrop-blur-sm">
                             <div className="bg-white rounded-[32px] p-6 w-full max-w-sm shadow-2xl space-y-4 relative">
@@ -452,7 +642,72 @@
         }
 
         // --- 2. 詳情選單頁 ---
-        function DetailView({ trip, updateTrip, setView, shareTrip }) {
+        // Header edits are isolated from itinerary, bookings, costs and sharing identity.
+        const tripHeaderPatch = (trip, name, icon) => {
+            const clean = name.trim();
+            if (!clean) throw new Error('請輸入行程名稱');
+            const result = {};
+            if (clean !== trip.name) result.name = clean;
+            if (JSON.stringify(icon) !== JSON.stringify(trip.icon || {type:'emoji', value:'🦒'})) result.icon = icon;
+            return result;
+        };
+        const readTripIcon = (file) => new Promise((resolve, reject) => {
+            if (!file || !file.type.startsWith('image/')) return reject(new Error('請選擇圖片檔案'));
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('無法讀取圖片'));
+            reader.onload = () => {
+                const image = new Image();
+                image.onerror = () => reject(new Error('無法開啟圖片，請試用 JPG 或 PNG'));
+                image.onload = () => {
+                    try {
+                        const canvas = document.createElement('canvas');
+                        const scale = Math.min(1, 256 / Math.max(image.width, image.height));
+                        canvas.width = Math.max(1, Math.round(image.width * scale));
+                        canvas.height = Math.max(1, Math.round(image.height * scale));
+                        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+                        resolve({type:'image', value:canvas.toDataURL('image/jpeg', .8)});
+                    } catch (e) { reject(new Error('圖片處理失敗')); }
+                };
+                image.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function DetailView({ trip, updateTrip, setView, shareTrip, syncStatus, online }) {
+            const [editingHeader, setEditingHeader] = useState(false);
+            const [draftName, setDraftName] = useState('');
+            const [draftIcon, setDraftIcon] = useState({type:'emoji',value:'🦒'});
+            const [readingIcon, setReadingIcon] = useState(false);
+            const [savingHeader, setSavingHeader] = useState(false);
+            const [headerError, setHeaderError] = useState('');
+            const originalHeader = useRef(null);
+            const openHeaderEditor = () => {
+                originalHeader.current = {name:trip.name, icon:trip.icon || {type:'emoji',value:'🦒'}};
+                setDraftName(trip.name); setDraftIcon(originalHeader.current.icon);
+                setHeaderError(''); setEditingHeader(true);
+            };
+            const saveHeader = async () => {
+                if (savingHeader || readingIcon) return;
+                setHeaderError('');
+                try {
+                    const patch = tripHeaderPatch(originalHeader.current, draftName, draftIcon);
+                    if (Object.keys(patch).length) {
+                        setSavingHeader(true);
+                        const saved = await updateTrip(patch);
+                        if (saved === false) { setHeaderError('未能確認儲存，請稍後再試。'); return; }
+                    }
+                    setEditingHeader(false);
+                } catch (e) { setHeaderError(e.message); }
+                finally { setSavingHeader(false); }
+            };
+            const choosePhoto = async e => {
+                const file = e.target.files[0]; e.target.value = '';
+                if (!file) return;
+                setReadingIcon(true); setHeaderError('');
+                try { setDraftIcon(await readTripIcon(file)); }
+                catch (err) { setHeaderError(err.message); }
+                finally { setReadingIcon(false); }
+            };
             return (
                 <div className="safe-top p-6">
                     <div className="flex justify-between items-center mb-8">
@@ -464,7 +719,11 @@
                     <div className="text-center mb-10 relative">
                         <TripIcon iconData={trip.icon} sizeClass="w-24 h-24 mx-auto mb-4 shadow-lg" />
                         <h1 className="text-3xl font-black text-gray-900 mb-2">{trip.name}</h1>
+                        <button onClick={openHeaderEditor} className="inline-flex items-center justify-center gap-1 text-xs font-bold text-blue-600 border border-blue-200 rounded-lg px-3 py-2 mb-2 ios-btn" aria-label="編輯行程名稱及圖示">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6z M14 5l5 5"/></svg> 編輯
+                        </button>
                         <p className="text-gray-400 font-medium italic">{trip.startDate} 出發</p>
+                        {trip.cloudId && <p className="sync-label mt-2" data-state={online ? syncStatus[trip.cloudId]?.state : 'offline'}>{syncLabel(syncStatus[trip.cloudId], online)}</p>}
                     </div>
                     <div className="grid grid-cols-1 gap-3">
                         <FeatureTab icon="📅" title="Schedule" color="bg-blue-500" onClick={()=>setView('itinerary')} />
@@ -474,14 +733,47 @@
                         <FeatureTab icon="💱" title="Exchange" color="bg-teal-500" onClick={()=>setView('converter')} />
                         <FeatureTab icon="🧳" title="Packing" color="bg-emerald-500" onClick={()=>setView('packing')} />
                     </div>
+                    {editingHeader && (
+                        <div className="fixed inset-0 bg-black/40 z-[100] flex items-center justify-center p-4" role="presentation">
+                            <div role="dialog" aria-modal="true" aria-label="編輯行程" className="bg-white rounded-2xl p-5 w-full max-w-sm space-y-4 overflow-y-auto" style={{maxHeight:'85dvh'}}>
+                                <div className="flex items-center justify-between"><h2 className="text-xl font-black">編輯行程</h2><button disabled={savingHeader || readingIcon} onClick={()=>setEditingHeader(false)} className="text-gray-500 py-2 px-3" aria-label="關閉">✕</button></div>
+                                <div className="flex justify-center"><TripIcon iconData={draftIcon} sizeClass="w-20 h-20"/></div>
+                                <div><label htmlFor="trip-edit-name" className="block text-xs text-gray-500 mb-1">行程名稱</label><input id="trip-edit-name" className="detail-input" value={draftName} maxLength={100} onChange={e=>setDraftName(e.target.value)} /></div>
+                                <div className="text-xs text-gray-500">行程圖示</div>
+                                <div className="grid grid-cols-6 gap-2">
+                                    {['🦒','✈️','🚗','🇯🇵','🏔️','🏝️','🏙️','⛩️','🚆','🌊','🍜','🧳'].map(value=>(
+                                        <button type="button" key={value} disabled={readingIcon || savingHeader} aria-pressed={draftIcon.type==='emoji' && draftIcon.value===value} onClick={()=>setDraftIcon({type:'emoji',value})} className={`h-11 rounded-lg text-xl border ${draftIcon.type==='emoji' && draftIcon.value===value?'bg-blue-100 border-blue-200':'bg-gray-50 border-gray-200'}`}>{value}</button>
+                                    ))}
+                                </div>
+                                <input aria-label="自訂 Emoji" className="detail-input" value={draftIcon.type==='emoji'?draftIcon.value:''} maxLength={16} placeholder="或輸入自訂 Emoji" onChange={e=>setDraftIcon({type:'emoji',value:e.target.value})}/>
+                                <label className="detail-input flex items-center justify-center text-blue-600 border-dashed cursor-pointer">{readingIcon?'處理圖片中…':'＋ 選擇自己的相片'}<input type="file" accept="image/*" disabled={readingIcon || savingHeader} hidden onChange={choosePhoto}/></label>
+                                {headerError && <p role="alert" className="text-xs text-red-500">{headerError}</p>}
+                                <div className="flex gap-2">
+                                    <button disabled={savingHeader || readingIcon} onClick={()=>setEditingHeader(false)} className="flex-1 border border-gray-200 rounded-lg py-3">取消</button>
+                                    <button disabled={savingHeader || readingIcon || !draftName.trim() || !draftIcon.value.trim()} onClick={saveHeader} className="flex-1 bg-blue-600 text-white rounded-lg py-3 font-bold disabled:opacity-50">{savingHeader?'儲存中…':'儲存'}</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             );
         }
 
-        const FeatureTab = ({ icon, title, color, onClick }) => (
-            <button onClick={onClick} className="modern-card p-5 flex items-center gap-4 ios-btn">
-                <div className={`${color} w-11 h-11 rounded-2xl flex items-center justify-center text-xl shadow-sm text-white`}>{icon}</div>
-                <div className="font-bold text-gray-700 text-lg">{title}</div><div className="ml-auto text-gray-300">❯</div>
+        const featurePaths = {
+            Schedule: 'M5 4h14v16H5z M5 9h14 M9 2v4 M15 2v4',
+            Bookings: 'M6 3h9l3 3v15H6z M14 3v5h4 M9 12h6 M9 16h6',
+            'Shopping List': 'M4 8h16l-1 13H5z M8 8V6a4 4 0 018 0v2',
+            Expenses: 'M4 6h16v14H4z M4 10h16 M15 15h2',
+            Exchange: 'M4 7h16l-4-4 M20 17H4l4 4',
+            Packing: 'M5 7h14v13H5z M9 7V4h6v3 M9 7v13 M15 7v13'
+        };
+        const FeatureTab = ({ title, onClick }) => (
+            <button onClick={onClick} className="feature-row modern-card flex items-center w-full ios-btn">
+                <div className="feature-icon flex items-center justify-center" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={featurePaths[title]} /></svg>
+                </div>
+                <div className="feature-title">{title}</div>
+                <svg className="feature-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
             </button>
         );
 
@@ -564,15 +856,15 @@
                             {list.map(i => {
                                 const meta = categoryMeta[i.category] || categoryMeta["其他"];
                                 return (
-                                    <div key={i.id} onClick={() => {setEditingId(i.id); setForm({...(i), day: i.day||day});}} className={`modern-card p-4 border-l-4 ${meta.border} shadow-sm ios-btn`}>
+                                    <div key={i.id} onClick={() => {setEditingId(i.id); setForm({...(i), day: i.day||day});}} className="category-card modern-card p-4 ios-btn" style={{"--category-ink":meta.ink,"--category-line":meta.line,"--category-tint":meta.tint}}>
                                         <div className="flex justify-between text-[11px] font-black mb-1">
-                                            <span className={`${meta.text} flex items-center gap-1`}>{meta.icon} {i.category} · {!isSpareDay && i.time}</span>
+                                            <span className="category-ink flex items-center gap-1"><CategoryLineIcon name={i.category}/> {i.category} · {!isSpareDay && i.time}</span>
                                             <button onClick={(e)=>{e.stopPropagation(); updateTrip({itinerary: trip.itinerary.filter(x=>x.id!==i.id)}); setEditingId(null);}} className="text-gray-300">✕</button>
                                         </div>
-                                        <div className={`font-bold text-lg leading-tight ${meta.text} mb-1`}>{i.title}</div>
-                                        {i.note && <div className="text-xs text-gray-500 mb-2 italic">📝 {i.note}</div>}
+                                        <div className="category-title font-bold text-lg leading-tight mb-1">{i.title}</div>
+                                        {i.note && <div className="category-note text-xs text-gray-500 mb-2"><CategoryLineIcon name="note"/><span>{i.note}</span></div>}
                                         {i.address && (
-                                            <button onClick={(e) => {e.stopPropagation(); setNavTarget(i.address);}} className={`${meta.bg} ${meta.text} px-3 py-2 rounded-lg text-[11px] font-bold mt-1 flex items-center gap-1 ios-btn w-fit`}>📍 導航</button>
+                                            <button onClick={(e) => {e.stopPropagation(); setNavTarget(i.address);}} className="category-nav px-3 py-2 rounded-lg text-[11px] font-bold mt-1 flex items-center gap-1 ios-btn w-fit"><CategoryLineIcon name="pin"/> 導航</button>
                                         )}
                                     </div>
                                 );
@@ -582,7 +874,7 @@
                         <div className={`p-5 rounded-[28px] space-y-3 shadow-inner ${editingId ? 'bg-yellow-50 border border-yellow-200' : 'bg-gray-100'}`}>
                             <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                                 {Object.keys(categoryMeta).map(cat => (
-                                    <button key={cat} onClick={()=>setForm({...form, category: cat})} className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${form.category === cat ? categoryMeta[cat].bg + ' ' + categoryMeta[cat].text + ' shadow-sm' : 'bg-white text-gray-400'}`}>{cat}</button>
+                                    <button key={cat} onClick={()=>setForm({...form, category: cat})} aria-pressed={form.category === cat} style={{"--category-ink":categoryMeta[cat].ink,"--category-line":categoryMeta[cat].line,"--category-tint":categoryMeta[cat].tint}} className="category-chip flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all"><CategoryLineIcon name={cat}/>{cat}</button>
                                 ))}
                             </div>
                             <input className="detail-input font-bold" placeholder="行程名稱" value={form.title} onChange={e=>setForm({...form, title:e.target.value})} />
@@ -875,7 +1167,7 @@
                                 </select>
                             </div>
                             <div className="relative z-10 text-4xl font-black italic">{totalCurr} {total.toLocaleString(undefined,{maximumFractionDigits:0})}</div>
-                            <div className="absolute right-[-10px] bottom-[-10px] opacity-10 text-8xl">🦒</div>
+                            <div className="hidden"></div>
                         </div>
                         <div className="flex gap-2 overflow-x-auto no-scrollbar mb-6">
                             {['前', ...Array.from({length: trip.totalDays}, (_, i) => i + 1)].map(d => (
