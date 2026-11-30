@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.10.1 (Cloud Sync)</title>
+    <title>ML Travel - V11.10.2 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -666,7 +666,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.10.1 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.10.2 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -858,24 +858,6 @@
                     (via.length ? '&waypoints=' + encodeURIComponent(via.join('|')) : ''));
             }
             return links;
-        }
-
-        function forecastStops(stops) {
-            const duration = v => v != null && /^\d+$/.test(String(v)) && Number.isSafeInteger(Number(v)) ? Number(v) : null;
-            let departure = null;
-            return stops.map((stop, index) => {
-                const timeValid = /^([01]\d|2[0-3]):[0-5]\d$/.test(stop.time);
-                const booked = timeValid ? Number(stop.time.slice(0,2))*60 + Number(stop.time.slice(3)) : null;
-                const drive = duration(stop.driveMinutes);
-                const stay = duration(stop.stayMinutes);
-                const arrival = index === 0 ? booked : departure !== null && drive !== null ? departure + drive : null;
-                const late = stop.fixedTime && arrival !== null && booked !== null ? Math.max(0,arrival-booked) : 0;
-                const start = arrival === null ? null : stop.fixedTime && booked !== null ? Math.max(arrival, booked) : arrival;
-                departure = start !== null && stay !== null ? start + stay : null;
-                const clock = arrival === null ? '' : String(Math.floor(arrival/60)%24).padStart(2,'0') + ':' + String(arrival%60).padStart(2,'0');
-                const reason = arrival === null ? index && drive === null ? '欠車程' : index ? '前站資料未齊' : '欠起點時間' : '';
-                return {id:stop.id, clock, reason, late, days:arrival === null ? 0 : Math.floor(arrival/1440), missingStay:stay === null};
-            });
         }
 
         function TodayDashboard({trip, open, updateTrip}) {
@@ -1127,9 +1109,7 @@
             const isSpareDay = day > trip.totalDays;
             const list = dayStops(trip, day);
             const routes = routeLinks(list);
-            const [previewDay, showPreview] = useState(null);
             const [undo, setUndo] = useState(null);
-            const forecast = forecastStops(list);
             const dayIds = items => dayStops({...trip,itinerary:items},day).map(i=>i.id);
             const undoReady = undo && undo.day === day && JSON.stringify(dayIds(trip.itinerary)) === JSON.stringify(undo.expected);
             function remember(itinerary, removed) {
@@ -1147,15 +1127,9 @@
                 updateTrip({itinerary:items.map(i=>i.day===day && ranks.has(i.id)?{...i,routeOrder:ranks.get(i.id)}:i)});
                 setUndo(null);
             }
-            function applyForecast() {
-                const times = new Map(forecast.filter(x=>x.clock && !x.days).map(x=>[x.id,x.clock]));
-                const ranks = new Map(list.map((i,n)=>[i.id,n]));
-                updateTrip({itinerary:trip.itinerary.map(i=>i.day===day?{...i,routeOrder:ranks.get(i.id),time:!i.fixedTime && times.has(i.id)?times.get(i.id):i.time}:i)});
-                showPreview(null);
-            }
             const move = (from, to) => {
                 const itinerary = reorderStops(trip, day, from, to);
-                if (itinerary !== trip.itinerary) { remember(itinerary, null); if (!isSpareDay) showPreview(day); }
+                if (itinerary !== trip.itinerary) remember(itinerary, null);
             };
 
 
@@ -1197,12 +1171,6 @@
                     <div className="p-6 space-y-6">
                         <div className="space-y-4">
                             {undoReady && <button onClick={restore} className="text-xs text-blue-600 p-2">{undo.removed?'撤銷刪除':'復原上一個排序'}</button>}
-                            {!isSpareDay && list.length>0 && <section className="modern-card p-4 text-sm">
-                                <button aria-expanded={previewDay===day} onClick={()=>showPreview(previewDay===day?null:day)}>時間線試算 {previewDay===day?'▴':'▾'}</button>
-                                {previewDay===day && <div className="mt-3 space-y-2"><p className="text-xs text-gray-500">由首站時間起計。調位後請核對各段車程。</p>
-                                {forecast.map((x,n)=><p key={x.id}>{list[n].title} · {x.reason || (x.days?'翌日或之後 '+x.clock:x.clock)} {list[n].fixedTime?'｜預約 '+list[n].time:''} {x.late?'｜預計遲 '+x.late+' 分鐘':''} {x.missingStay && n<list.length-1?'｜欠停留時間':''}</p>)}
-                                <button className="text-blue-600 p-2" disabled={!forecast.some((x,n)=>x.clock && !x.days && !list[n].fixedTime && x.clock!==list[n].time)} onClick={applyForecast}>確認套用可計算嘅同日時間</button></div>}
-                            </section>}
                             {routes.map((url, n) => <a key={url+n} className="block text-xs text-blue-600" href={url} target="_blank" rel="noopener noreferrer">Google Maps · {list.length === 1 ? '地點' : '每日駕車路線'} {routes.length > 1 ? n+1 : ''}</a>)}
                             {list.map((i, index) => {
                                 const meta = categoryMeta[i.category] || categoryMeta["其他"];
