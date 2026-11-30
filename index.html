@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.8 (Cloud Sync)</title>
+    <title>ML Travel - V11.9 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -227,6 +227,38 @@
             if (status.state === 'offline') return '本機快取 · 等待同步';
             return '已同步 · ' + new Date(status.at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
         };
+        // Keep only the user's intent. An unchanged field cannot overwrite a newer value.
+        function stopEdits(base, next) {
+            const old = new Map(base.map(s=>[s.id,s])), desired = new Map(next.map(s=>[s.id,s]));
+            const edits = [];
+            for (const id of new Set([...old.keys(), ...desired.keys()])) {
+                const before=old.get(id), after=desired.get(id);
+                if (!before || !after) edits.push({id, before:before || null, after:after || null});
+                else {
+                    const fields = Object.keys(after).filter(k=>k!=='id' && JSON.stringify(before[k])!==JSON.stringify(after[k]));
+                    if(fields.length) edits.push({id, before, after, fields});
+                }
+            }
+            return edits;
+        }
+        function mergeStops(remote, edits, choose) {
+            const rows = new Map(remote.map(s=>[s.id,s]));
+            const same = (a,b)=>JSON.stringify(a)===JSON.stringify(b);
+            for(const edit of edits) {
+                const {id,before,after,fields}=edit, current=rows.get(id)||null;
+                if (!fields || !current) {
+                    if(!same(current,before) && !same(current,after) && !choose(edit,'整站',current,after)) continue;
+                    if(after) rows.set(id,after); else rows.delete(id);
+                } else {
+                    const merged={...current};
+                    for(const k of fields) {
+                        if(same(current[k],before[k]) || same(current[k],after[k]) || choose(edit,k,current[k],after[k])) merged[k]=after[k];
+                    }
+                    rows.set(id,merged);
+                }
+            }
+            return Array.from(rows.values());
+        }
         const GIRAFFE_ICON_URL = "https://cdn-icons-png.flaticon.com/512/2395/2395826.png";
 
         const categoryMeta = {
@@ -385,6 +417,55 @@
                 return () => { cancelled = true; window.removeEventListener('online', recover); };
             }, []);
 
+            const outboxKey = DB_KEY + '_STOP_EDITS_V1';
+            const outbox = useRef(readLocal(outboxKey) || []);
+            const syncing = useRef(false);
+            function overlayStops(code, rows) {
+                return outbox.current.filter(op=>op.code===code).reduce((v,op)=>mergeStops(v,op.edits,()=>true), rows);
+            }
+            async function flushStops() {
+                if(syncing.current || (typeof navigator!=='undefined' && !navigator.onLine)) return;
+                syncing.current=true;
+                try {
+                    while(outbox.current.length) {
+                        const op=outbox.current[0], ref=db.collection('shared_trips').doc(op.code);
+                        const choices=new Map();
+                        try {
+                            for(;;) {
+                                try {
+                                    await db.runTransaction(async tx=>{
+                                        const doc=await tx.get(ref);
+                                        if(!doc.exists) throw Error('共用行程已不存在');
+                                        const remote=doc.data().data.itinerary || [];
+                                        const merged=mergeStops(remote,op.edits,(edit,field,theirs,mine)=>{
+                                            const key=JSON.stringify([edit.id,field,theirs,mine]);
+                                            if(choices.has(key)) return choices.get(key);
+                                            throw Object.assign(new Error('conflict'),{conflict:{key,field,theirs,mine,title:(edit.after||edit.before).title}});
+                                        });
+                                        tx.update(ref,{'data.itinerary':merged,lastUpdate:Date.now()});
+                                    });
+                                    break;
+                                } catch(e) {
+                                    if(!e.conflict) throw e;
+                                    const c=e.conflict, labels={time:'抵達時間',title:'名稱',note:'備註',address:'地址',routeOrder:'站點次序'};
+                                    const show=v=>v==null?'（無）':typeof v==='object'?JSON.stringify(v):String(v);
+                                    choices.set(c.key,window.confirm([c.title+' · '+(labels[c.field]||c.field),'你的版本：'+show(c.mine),'旅伴版本：'+show(c.theirs),'確定：用你的版本　取消：保留旅伴版本'].join('\n')));
+                                }
+                            }
+                            outbox.current.shift(); writeLocal(outboxKey,outbox.current);
+                            const fresh=await ref.get();
+                            if(fresh.exists) await setTrips(prev=>prev.map(t=>t.cloudId===op.code?{...t,itinerary:overlayStops(op.code,fresh.data().data.itinerary||[])}:t));
+                            markSync(op.code,outbox.current.some(x=>x.code===op.code)?'pending':'synced');
+                        } catch(e) {markSync(op.code,'error');console.warn('行程同步待重試',e);break;}
+                    }
+                } finally {syncing.current=false;}
+            }
+            useEffect(()=>{
+                flushStops();
+                window.addEventListener('online',flushStops);
+                window.addEventListener('focus',flushStops);
+                return ()=>{window.removeEventListener('online',flushStops);window.removeEventListener('focus',flushStops);};
+            },[]);
             // 雲端同步監聽邏輯 (維持獨立分享碼設計)
             useEffect(() => {
                 const unsubscribes = [];
@@ -394,9 +475,10 @@
                     const unsub = db.collection('shared_trips').doc(trip.cloudId).onSnapshot({ includeMetadataChanges: true }, doc => {
                         const meta = doc.metadata || {};
                         if (doc.exists && !meta.fromCache && !meta.hasPendingWrites) awaitingImportedCloud.current.delete(trip.cloudId);
-                        markSync(trip.cloudId, meta.hasPendingWrites ? 'pending' : meta.fromCache ? 'offline' : doc.exists ? 'synced' : 'error');
+                        markSync(trip.cloudId, meta.hasPendingWrites || outbox.current.some(op=>op.code===trip.cloudId) ? 'pending' : meta.fromCache ? 'offline' : doc.exists ? 'synced' : 'error');
                         if (doc.exists) {
                             const cloudData = { ...doc.data().data, cloudId: trip.cloudId };
+                            cloudData.itinerary = overlayStops(trip.cloudId,cloudData.itinerary || []);
                             setTrips(prev => {
                                 const idx = prev.findIndex(t => t.cloudId === trip.cloudId);
                                 if (idx === -1) return prev;
@@ -430,10 +512,21 @@
 
             const activeTrip = trips.find(t => t.id === activeId);
             
-            const updateTrip = (data) => {
+            const updateTrip = (data, baseStops) => {
                 const target = tripRef.current.find(t => t.id === activeId);
                 if (target && target.cloudId && awaitingImportedCloud.current.has(target.cloudId)) {
                     alert('正在核對匯入的共用行程，請待雲端同步完成後再編輯。'); return false;
+                }
+                if (target?.cloudId && Array.isArray(data.itinerary)) {
+                    const edits=stopEdits(baseStops || activeTrip.itinerary || [],data.itinerary);
+                    if (!edits.length) return true;
+                    const code=target.cloudId, next=[...outbox.current,{code,edits}];
+                    if (!writeLocal(outboxKey,next)) { alert('裝置空間不足，未能儲存這次修改。'); return false; }
+                    outbox.current=next;
+                    markSync(code,'pending');
+                    setTrips(prev=>prev.map(t=>t.cloudId===code?{...t,itinerary:mergeStops(t.itinerary||[],edits,()=>true)}:t));
+                    flushStops();
+                    return true;
                 }
                 return setTrips(prev => prev.map(t => {
                     if (t.id === activeId) {
@@ -572,7 +665,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.8 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.9 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -799,6 +892,77 @@
             </section>;
         }
 
+        function safeBookingURL(file) {
+            const url=file?.data || '';
+            if(/^https:\/\//i.test(url)) return url;
+            if(file?.type==='pdf' ? /^data:application\/pdf;base64,/i.test(url) : /^data:image\/(jpeg|png|webp|gif);base64,/i.test(url)) return url;
+            return '';
+        }
+
+        // Stored ZIP entries can be opened directly by iOS Files, including the native PDF viewer.
+        function offlineZip(entries) {
+            const encoder=new TextEncoder(), chunks=[], directory=[];
+            let offset=0;
+            function header(size) {
+                const bytes=new Uint8Array(size), view=new DataView(bytes.buffer);
+                return {bytes, short:(at,v)=>view.setUint16(at,v,true), long:(at,v)=>view.setUint32(at,v,true)};
+            }
+            const table=Array.from({length:256},(_,v)=>{for(let i=0;i<8;i++)v=(v>>>1)^((v&1)?0xedb88320:0);return v;});
+            for(const entry of entries) {
+                const name=encoder.encode(entry.name), data=entry.data;
+                let crc=-1; for(const byte of data) crc=(crc>>>8)^table[(crc^byte)&255]; crc=(crc^-1)>>>0;
+                const h=header(30); h.long(0,0x04034b50);h.short(4,20);h.short(6,0x800);h.short(12,33);
+                h.long(14,crc);h.long(18,data.length);h.long(22,data.length);h.short(26,name.length);
+                chunks.push(h.bytes,name,data);
+                const c=header(46);c.long(0,0x02014b50);c.short(4,20);c.short(6,20);c.short(8,0x800);c.short(14,33);
+                c.long(16,crc);c.long(20,data.length);c.long(24,data.length);c.short(28,name.length);c.long(42,offset);
+                directory.push(c.bytes,name);offset+=30+name.length+data.length;
+            }
+            const end=header(22);end.long(0,0x06054b50);end.short(8,entries.length);end.short(10,entries.length);
+            end.long(12,directory.reduce((n,b)=>n+b.length,0));end.long(16,offset);
+            return new Blob([...chunks,...directory,end.bytes],{type:'application/zip'});
+        }
+        function OfflinePack({trip}) {
+            const [open,setOpen]=useState(false),[selected,select]=useState([]),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
+            const [ready,setReady]=useState(null);
+            useEffect(()=>()=>{if(ready) URL.revokeObjectURL(ready);},[ready]);
+            const bookings=trip.bookings||[];
+            async function prepare() {
+                setBusy(true);setReady(null);setStatus('');
+                try {
+                    const entries=[], names=new Map();
+                    for(const b of bookings.filter(x=>selected.includes(x.id))) {
+                        const url=safeBookingURL(b.file);
+                        if(!url) throw Error('無法讀取 '+b.title);
+                        const response=await fetch(url,{credentials:'omit'});
+                        if(!response.ok) throw Error('未能下載 '+b.title);
+                        const bytes=new Uint8Array(await response.arrayBuffer());
+                        const pdf=String.fromCharCode(...bytes.slice(0,5))==='%PDF-';
+                        const ext=pdf?'pdf':bytes[0]===255 && bytes[1]===216?'jpg':bytes[0]===137 && bytes[1]===80?'png':String.fromCharCode(...bytes.slice(0,3))==='GIF'?'gif':String.fromCharCode(...bytes.slice(8,12))==='WEBP'?'webp':'';
+                        if(!ext || (b.file.type==='pdf')!==pdf) throw Error('文件格式未能確認：'+b.title);
+                        const name='預訂-'+(entries.length+1)+'-'+b.title.replace(/[^\p{L}\p{N} _-]/gu,'_').slice(0,50)+'.'+ext;
+                        entries.push({name,data:bytes}); names.set(String(b.id),name);
+                    }
+                    const lines=[trip.name,'出發：'+trip.startDate,'離線快照 · '+new Date().toLocaleString()];
+                    for(let day=1;day<=trip.totalDays+1;day++){
+                        const stops=dayStops(trip,day);
+                        if(day>trip.totalDays && !stops.length)continue;
+                        lines.push('',day>trip.totalDays?'備用行程':'Day '+day);
+                        for(const i of stops){
+                            lines.push(i.time+'  '+i.title+(i.fixedTime?'（固定預約）':'')+(i.completed?' ✓':''));
+                            if(i.address)lines.push('地址：'+i.address);
+                            if(i.note)lines.push(i.note);
+                            const booking=bookings.find(b=>String(b.id)===i.bookingId);
+                            if(booking)lines.push('預訂：'+booking.title+(names.has(i.bookingId)?' · '+names.get(i.bookingId):''));
+                        }
+                    }
+                    entries.unshift({name:'每日行程.txt',data:new TextEncoder().encode('\uFEFF'+lines.join('\r\n'))});
+                    setReady(URL.createObjectURL(offlineZip(entries)));setStatus('已備妥。下載後可在「檔案」解壓查看。');
+                }catch(e){setStatus('建立失敗：'+e.message);}finally{setBusy(false);}
+            }
+            return <section className="modern-card p-4 text-sm"><button onClick={()=>setOpen(!open)}>離線行程包</button>{open && <div className="space-y-2 mt-2"><p>每日行程及地址會一併下載。選擇要儲存嘅預訂文件：</p>{bookings.filter(b=>b.file?.data).map(b=><label key={b.id} className="flex gap-2"><input style={{width:'auto'}} type="checkbox" disabled={busy} checked={selected.includes(b.id)} onChange={e=>{setReady(null);setStatus('');select(e.target.checked?[...selected,b.id]:selected.filter(id=>id!==b.id));}}/>{b.title}</label>)}<button disabled={busy} onClick={prepare}>{busy?'準備中…':'建立離線包'}</button><p role="status">{status}</p>{ready && <a href={ready} download={'ML-Travel-'+trip.startDate+'.zip'} className="text-blue-600">下載 ZIP</a>}</div>}</section>;
+        }
+
         function DetailView({ trip, updateTrip, setView, shareTrip, syncStatus, online }) {
             const [editingHeader, setEditingHeader] = useState(false);
             const [draftName, setDraftName] = useState('');
@@ -852,6 +1016,7 @@
                         {trip.cloudId && <p className="sync-label mt-2" data-state={online ? syncStatus[trip.cloudId]?.state : 'offline'}>{syncLabel(syncStatus[trip.cloudId], online)}</p>}
                     </div>
                     <div className="grid grid-cols-1 gap-3">
+                        <OfflinePack trip={trip}/>
                         <TodayDashboard updateTrip={updateTrip} trip={trip} open={()=>setView('itinerary')} />
                         <FeatureTab icon="📅" title="Schedule" color="bg-blue-500" onClick={()=>setView('itinerary')} />
                         <FeatureTab icon="📎" title="Bookings" color="bg-indigo-500" onClick={()=>setView('bookings')} />
@@ -912,6 +1077,8 @@
             const [navTarget, setNavTarget] = useState(null);
             const [previewImg, setPreviewImg] = useState(null);
             
+            const editStart=useRef(null);
+            const [linkedFile,showLinkedFile]=useState(null);
             const isSpareDay = day > trip.totalDays;
             const list = dayStops(trip, day);
             const routes = routeLinks(list);
@@ -1022,7 +1189,7 @@
                             {list.map((i, index) => {
                                 const meta = categoryMeta[i.category] || categoryMeta["其他"];
                                 return (
-                                    <div key={i.id} data-stop-id={i.id} onClick={() => {setEditingId(i.id); setForm({...(i), day: i.day||day});}} className="category-card modern-card p-4 ios-btn" style={{"--category-ink":meta.ink,"--category-line":meta.line,"--category-tint":meta.tint}}>
+                                    <div key={i.id} data-stop-id={i.id} onClick={() => {editStart.current=i; setEditingId(i.id); setForm({...(i), day: i.day||day});}} className="category-card modern-card p-4 ios-btn" style={{"--category-ink":meta.ink,"--category-line":meta.line,"--category-tint":meta.tint}}>
                                         <div className="flex justify-between text-[11px] font-black mb-1">
                                             <span className="category-ink flex items-center gap-1"><CategoryLineIcon name={i.category}/> {i.category} · {!isSpareDay && i.time}</span>
                                             <button onClick={(e)=>{e.stopPropagation(); remember(trip.itinerary.filter(x=>x.id!==i.id),i); setEditingId(null);}} className="text-gray-300">✕</button>
@@ -1037,6 +1204,7 @@
                                             <button aria-label="向上移" disabled={!index} onClick={()=>move(i.id,list[index-1].id)}>↑</button>
                                             <button aria-label="向下移" disabled={index===list.length-1} onClick={()=>move(i.id,list[index+1].id)}>↓</button>
                                         </div>
+                                        {(trip.bookings||[]).filter(b=>String(b.id)===i.bookingId).map(b=><button key={b.id} className="text-blue-600 text-xs py-2" onClick={e=>{e.stopPropagation();showLinkedFile(b);}}>查看預訂 · {b.title}</button>)}
                                         {i.fixedTime && <p className="text-xs">固定預約 · {i.time}</p>}
                                         {i.driveMinutes && <p className="text-xs text-gray-500">到此站車程 {i.driveMinutes} 分鐘</p>}
                                         {i.note && <div className="category-note text-xs text-gray-500 mb-2"><CategoryLineIcon name="note"/><span>{i.note}</span></div>}
@@ -1064,6 +1232,7 @@
                                     </select>
                                 )}
                             </div>
+                            <label className="block text-xs">連結預訂<select className="detail-input" value={form.bookingId||''} onChange={e=>setForm({...form,bookingId:e.target.value})}><option value="">無</option>{(trip.bookings||[]).map(b=><option key={b.id} value={String(b.id)}>{b.title}</option>)}</select></label>
                             <label className="block text-xs">停留時間（分鐘）<input className="detail-input" type="number" min="0" value={form.stayMinutes ?? ''} onChange={e=>setForm({...form,stayMinutes:e.target.value.replace(/[^0-9]/g,'')})}/></label>
                             <label className="flex items-center gap-2 text-xs"><input type="checkbox" style={{width:'auto'}} checked={!!form.fixedTime} onChange={e=>setForm({...form,fixedTime:e.target.checked})}/>固定預約時間</label>
                             <label className="block text-xs">到此站車程（分鐘）<input className="detail-input" type="number" min="0" step="1" value={form.driveMinutes ?? ''} onChange={e=>setForm({...form,driveMinutes:e.target.value.replace(/[^0-9]/g,'')})}/></label>
@@ -1075,7 +1244,9 @@
                                     let newItinerary = [...(trip.itinerary || [])];
                                     if (editingId) newItinerary = newItinerary.map(item => item.id === editingId ? { ...form } : item);
                                     else newItinerary.push({ ...form, id: Date.now(), day });
-                                    updateTrip({ itinerary: newItinerary });
+                                    const base=(trip.itinerary||[]).map(i=>editingId===i.id && editStart.current?editStart.current:i);
+                                    if(editingId && !base.some(i=>i.id===editingId)){alert('此站已被刪除，請另建新站。');return;}
+                                    if(updateTrip({ itinerary: newItinerary },base)===false)return;
                                     setForm({ title: "", time: "09:00", address: "", category: "景點", note: "", day: day }); setEditingId(null);
                                 }} className={`flex-1 text-white py-4 rounded-2xl font-black shadow-lg ios-btn ${editingId ? 'bg-yellow-500' : 'bg-blue-600'}`}>
                                     {editingId ? '✓ 儲存修改' : '＋ 加入行程'}
@@ -1095,6 +1266,7 @@
                         <button onClick={() => setNavTarget(null)} className="w-full bg-white py-4 rounded-2xl font-bold text-red-500 ios-btn border border-gray-100">取消</button>
                     </div>
 
+                    {linkedFile && <section role="dialog" aria-label="預訂文件" className="fixed inset-0 z-[110] bg-white safe-top p-4 overflow-auto"><button className="p-3" onClick={()=>showLinkedFile(null)}>❮ 返回行程</button><h3>{linkedFile.title}</h3><p>{linkedFile.cat}</p>{!linkedFile.file?.data?<p>此預訂尚未附上文件</p>:linkedFile.file.type==='pdf'?<iframe title={linkedFile.title} sandbox="" src={safeBookingURL(linkedFile.file)} className="w-full h-[75vh]"/>:<img alt={linkedFile.title} src={safeBookingURL(linkedFile.file)} className="w-full"/>}</section>}
                     {previewImg && (
                         <div className="fixed inset-0 bg-black/95 z-[100] flex items-center justify-center p-4" onClick={()=>setPreviewImg(null)}>
                             <img src={previewImg} className="max-w-full max-h-[80vh] object-contain rounded-lg" />
