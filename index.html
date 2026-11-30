@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.10.2 (Cloud Sync)</title>
+    <title>ML Travel - V11.10.3 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -666,7 +666,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.10.2 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.10.3 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -844,20 +844,6 @@
             window.addEventListener('pointercancel', cancel, true);
             window.addEventListener('blur', abort);
             frame = requestAnimationFrame(paint);
-        }
-
-        function routeLinks(stops) {
-            const points = stops.map(i => (i.address || i.title || '').trim()).filter(Boolean);
-            if (points.length === 1) return ['https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(points[0])];
-            const links = [];
-            for (let i = 0; i < points.length - 1; i += 4) {
-                const part = points.slice(i, i + 5);
-                const query = 'origin=' + encodeURIComponent(part[0]) + '&destination=' + encodeURIComponent(part[part.length-1]);
-                const via = part.slice(1,-1);
-                links.push('https://www.google.com/maps/dir/?api=1&travelmode=driving&' + query +
-                    (via.length ? '&waypoints=' + encodeURIComponent(via.join('|')) : ''));
-            }
-            return links;
         }
 
         function TodayDashboard({trip, open, updateTrip}) {
@@ -1108,7 +1094,6 @@
             const [linkedFile,showLinkedFile]=useState(null);
             const isSpareDay = day > trip.totalDays;
             const list = dayStops(trip, day);
-            const routes = routeLinks(list);
             const [undo, setUndo] = useState(null);
             const dayIds = items => dayStops({...trip,itinerary:items},day).map(i=>i.id);
             const undoReady = undo && undo.day === day && JSON.stringify(dayIds(trip.itinerary)) === JSON.stringify(undo.expected);
@@ -1171,7 +1156,6 @@
                     <div className="p-6 space-y-6">
                         <div className="space-y-4">
                             {undoReady && <button onClick={restore} className="text-xs text-blue-600 p-2">{undo.removed?'撤銷刪除':'復原上一個排序'}</button>}
-                            {routes.map((url, n) => <a key={url+n} className="block text-xs text-blue-600" href={url} target="_blank" rel="noopener noreferrer">Google Maps · {list.length === 1 ? '地點' : '每日駕車路線'} {routes.length > 1 ? n+1 : ''}</a>)}
                             {list.map((i, index) => {
                                 const meta = categoryMeta[i.category] || categoryMeta["其他"];
                                 return (
