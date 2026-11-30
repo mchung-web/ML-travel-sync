@@ -52,6 +52,71 @@
 
         const { useState, useEffect, useRef } = React;
         const DB_KEY = 'ML_TRAVEL_GIRAFFE_V11_5'; // 嚴格保留，確保舊資料完全相容載入
+        // Keep the original localStorage format for existing installations and backups.
+        const TRIP_META_KEY = DB_KEY + '_SYNC_META';
+        const readLocal = (key) => {
+            try { return JSON.parse(localStorage.getItem(key)); }
+            catch (e) { return null; }
+        };
+        const writeLocal = (key, value) => {
+            try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+            catch (e) { console.warn('Local save unavailable', e); return false; }
+        };
+        let backupDB;
+        const openBackup = () => {
+            if (!backupDB) backupDB = new Promise((resolve) => {
+                const timer = setTimeout(() => resolve(null), 1500);
+                try {
+                    const request = indexedDB.open(DB_KEY + '_BACKUP', 1);
+                    request.onupgradeneeded = () => request.result.createObjectStore('state');
+                    request.onsuccess = () => { clearTimeout(timer); resolve(request.result); };
+                    request.onerror = request.onblocked = () => { clearTimeout(timer); resolve(null); };
+                } catch (e) { clearTimeout(timer); resolve(null); }
+            });
+            return backupDB;
+        };
+        const backupOperation = async (record) => {
+            const db = await openBackup();
+            if (!db) return null;
+            return new Promise(resolve => {
+                try {
+                    const tx = db.transaction('state', record ? 'readwrite' : 'readonly');
+                    const timer = setTimeout(() => { try { tx.abort(); } catch (e) {} resolve(null); }, 2000);
+                    const store = tx.objectStore('state');
+                    const request = record ? store.put(record, 'trips') : store.get('trips');
+                    tx.oncomplete = () => { clearTimeout(timer); resolve(record ? true : request.result || null); };
+                    tx.onerror = tx.onabort = () => { clearTimeout(timer); resolve(null); };
+                } catch (e) { resolve(null); }
+            });
+        };
+        let revision = 0;
+        const saveTrips = (trips, missing = []) => {
+            revision = Math.max(Date.now(), revision + 1);
+            const codes = Array.from(new Set(trips.filter(t => t.cloudId).map(t => t.cloudId).concat(missing)));
+            const fullSaved = writeLocal(DB_KEY, trips);
+            const metaSaved = writeLocal(TRIP_META_KEY, { revision, codes, fullSaved });
+            return backupOperation({ revision, trips, missing }).then(saved => {
+                if (!saved && !fullSaved && !metaSaved) console.warn('No persistent trip storage available');
+                return Boolean(saved || fullSaved || metaSaved);
+            });
+        };
+        const loadTrips = async () => {
+            const local = readLocal(DB_KEY);
+            const meta = readLocal(TRIP_META_KEY);
+            const backup = await backupOperation();
+            revision = Math.max(meta && meta.revision || 0, backup && backup.revision || 0);
+            let trips = Array.isArray(local) ? local : [];
+            if (backup && Array.isArray(backup.trips) && (!meta || backup.revision >= meta.revision || !Array.isArray(local))) {
+                trips = backup.trips;
+            }
+            // If the full save exceeded Safari's quota, retain just the share codes.
+            // Recover only missing shared trips; never upload during startup.
+            const pending = meta && (!backup || meta.revision > backup.revision || !Array.isArray(backup.trips)) ? meta.codes || [] : (backup && backup.missing || []);
+            if (meta && !meta.fullSaved && (!backup || meta.revision > backup.revision)) {
+                trips = trips.filter(t => !t.cloudId || pending.includes(t.cloudId));
+            }
+            return { trips, pending: pending.filter(code => !trips.some(t => t.cloudId === code)) };
+        };
         const GIRAFFE_ICON_URL = "https://cdn-icons-png.flaticon.com/512/2395/2395826.png";
 
         const categoryMeta = {
@@ -122,19 +187,45 @@
             return <div className={`${sizeClass} bg-orange-50 flex items-center justify-center text-3xl shadow-inner rounded-2xl`}>{icon.value}</div>;
         };
 
-        function App() {
+        function App({ initialTrips, pendingCodes }) {
             const [view, setView] = useState('list');
-            const [trips, setTrips] = useState(() => JSON.parse(localStorage.getItem(DB_KEY) || '[]'));
+            const [trips, setTripState] = useState(initialTrips);
+            const tripRef = useRef(initialTrips);
+            const pendingRef = useRef(pendingCodes);
+            const setTrips = (next) => {
+                const updated = typeof next === 'function' ? next(tripRef.current) : next;
+                if (updated === tripRef.current) return Promise.resolve(true);
+                tripRef.current = updated;
+                setTripState(updated);
+                // Keep any offline recovery codes until their cloud records are loaded.
+                pendingRef.current = pendingRef.current.filter(code => !updated.some(t => t.cloudId === code));
+                const missing = pendingRef.current;
+                return saveTrips(updated, missing);
+            };
             const [activeId, setActiveId] = useState(null);
             const [rates, setRates] = useState({ HKD:1, JPY:0.051, TWD:0.24, USD:7.8, CNY:1.1, KRW:0.0055, THB:0.22, updateTime: '載入中...' });
             
             // 新增全局上傳狀態，避免用戶在上傳時亂點
             const [isUploading, setIsUploading] = useState(false);
 
-            useEffect(() => { 
-                try { localStorage.setItem(DB_KEY, JSON.stringify(trips)); } 
-                catch(e) { console.error("Save error", e); }
-            }, [trips]);
+            useEffect(() => {
+                let cancelled = false;
+                const recover = async () => {
+                    for (const code of pendingRef.current.slice()) {
+                        try {
+                            const doc = await db.collection('shared_trips').doc(code).get();
+                            if (cancelled || !doc.exists) continue;
+                            const data = { ...doc.data().data, cloudId: code };
+                            pendingRef.current = pendingRef.current.filter(c => c !== code);
+                            await setTrips(prev => prev.some(t => t.cloudId === code) ? prev : [...prev, data]);
+                        } catch (e) { console.warn('Share recovery pending', e); }
+                    }
+                };
+                saveTrips(tripRef.current, pendingRef.current);
+                recover();
+                window.addEventListener('online', recover);
+                return () => { cancelled = true; window.removeEventListener('online', recover); };
+            }, []);
 
             // 雲端同步監聽邏輯 (維持獨立分享碼設計)
             useEffect(() => {
@@ -144,7 +235,7 @@
                 cloudTrips.forEach(trip => {
                     const unsub = db.collection('shared_trips').doc(trip.cloudId).onSnapshot(doc => {
                         if (doc.exists) {
-                            const cloudData = doc.data().data;
+                            const cloudData = { ...doc.data().data, cloudId: trip.cloudId };
                             setTrips(prev => {
                                 const idx = prev.findIndex(t => t.cloudId === trip.cloudId);
                                 if (idx === -1) return prev;
@@ -202,9 +293,9 @@
                 try {
                     const doc = await db.collection('shared_trips').doc(code).get();
                     if (doc.exists) {
-                        const sharedData = doc.data().data;
-                        setTrips(prev => [...prev, sharedData]);
-                        alert("✅ 成功加入同步行程！");
+                        const sharedData = { ...doc.data().data, cloudId: code };
+                        const saved = await setTrips(prev => prev.some(t => t.cloudId === code) ? prev : [...prev, sharedData]);
+                        alert(saved ? "✅ 成功加入同步行程！" : "已加入同步行程，但此瀏覽器無法保留存檔，下次可能需要重新輸入分享碼。");
                     } else {
                         alert("❌ 找不到此分享碼的行程，請確認代碼是否正確。");
                     }
@@ -222,7 +313,7 @@
                 const updatedTrip = { ...trip, cloudId: code };
                 try {
                     await db.collection('shared_trips').doc(code).set({ data: updatedTrip, lastUpdate: Date.now() });
-                    setTrips(prev => prev.map(t => t.id === tripId ? updatedTrip : t));
+                    await setTrips(prev => prev.map(t => t.id === tripId ? updatedTrip : t));
                     alert(`✅ 已開啟雲端同步！\n此行程專屬分享碼：${code}\n(朋友輸入此碼即可加入共用)`);
                 } catch (e) { alert("開啟同步失敗：" + e.message); }
             };
@@ -748,7 +839,7 @@
             const [day, setDay] = useState('前'); 
             const [editingId, setEditingId] = useState(null);
             // 讀取用戶上次選取的總結幣別，預設為 HKD
-            const [totalCurr, setTotalCurr] = useState(() => localStorage.getItem('ML_EXPENSE_CURR') || 'HKD');
+            const [totalCurr, setTotalCurr] = useState(() => { try { return localStorage.getItem('ML_EXPENSE_CURR') || 'HKD'; } catch (e) { return 'HKD'; } });
             
             const cats = [{n:"餐飲",i:"🍜"},{n:"交通",i:"🚕"},{n:"住宿",i:"🏨"},{n:"購物",i:"🛍️"},{n:"門票",i:"🎟️"},{n:"其他",i:"💰"}];
             const currs = ["HKD", "TWD", "JPY", "KRW", "CNY", "USD", "THB"];
@@ -778,7 +869,7 @@
                                         value={totalCurr} 
                                         onChange={e => {
                                             setTotalCurr(e.target.value);
-                                            localStorage.setItem('ML_EXPENSE_CURR', e.target.value);
+                                            try { localStorage.setItem('ML_EXPENSE_CURR', e.target.value); } catch (err) { console.warn('Currency preference not saved', err); }
                                         }}>
                                     {currs.map(c=><option key={c} value={c}>{c}</option>)}
                                 </select>
@@ -920,7 +1011,7 @@
         }
 
         const root = ReactDOM.createRoot(document.getElementById('root'));
-        root.render(<App />);
+        loadTrips().then(({ trips, pending }) => root.render(<App initialTrips={trips} pendingCodes={pending} />));
     </script>
 </body>
 </html>
