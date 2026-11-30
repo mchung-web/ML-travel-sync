@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.7 (Cloud Sync)</title>
+    <title>ML Travel - V11.7.1 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -84,6 +84,9 @@
         #root .category-chip { color: var(--category-ink); background: #fff; border: 1px solid #dfe3e7; display: inline-flex; align-items:center; gap: 4px; }
         #root .category-chip[aria-pressed="true"] { background: var(--category-tint); border-color: var(--category-line); font-weight: 600 !important; }
         #root button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+        #root .stop-handle { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; min-height:44px; min-width:64px; cursor:grab; }
+        #root .stop-lift { opacity:.55; }
+        #root .stop-drop { outline:2px solid #526d89; outline-offset:2px; }
     </style>
 </head>
 <body>
@@ -569,7 +572,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.7 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.7.1 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -690,6 +693,63 @@
             stops.splice(b, 0, stops.splice(a, 1)[0]);
             const order = new Map(stops.map((i, n) => [i.id, n]));
             return trip.itinerary.map(i => i.day === day ? {...i, routeOrder:order.get(i.id)} : i);
+        }
+
+        function startStopDrag(event, commit) {
+            if (!event.isPrimary || event.button !== 0) return;
+            event.preventDefault();
+            const handle = event.currentTarget;
+            const card = handle.closest('[data-stop-id]');
+            const group = card.parentElement;
+            const pointer = event.pointerId;
+            const origin = event.clientY;
+            let y = origin, active = false, target = card, frame;
+            function paint() {
+                if (!handle.isConnected) return finish(false);
+                if (active) {
+                    const edge = 64;
+                    if (y < edge) window.scrollBy(0, -8);
+                    else if (y > innerHeight - edge) window.scrollBy(0, 8);
+                    const cards = Array.from(group.querySelectorAll('[data-stop-id]'));
+                    let distance = Infinity;
+                    for (const item of cards) {
+                        const box = item.getBoundingClientRect();
+                        const gap = Math.max(box.top - y, y - box.bottom, 0);
+                        if (gap < distance) { target = item; distance = gap; }
+                    }
+                    for (const item of cards) item.classList.toggle('stop-drop', item === target && item !== card);
+                }
+                frame = requestAnimationFrame(paint);
+            }
+            function track(e) {
+                if (e.pointerId !== pointer) return;
+                y = e.clientY;
+                if (Math.abs(y-origin) >= 5) { active = true; card.classList.add('stop-lift'); }
+            }
+            function finish(save) {
+                cancelAnimationFrame(frame);
+                window.removeEventListener('pointermove', track, true);
+                window.removeEventListener('pointerup', end, true);
+                window.removeEventListener('pointercancel', cancel, true);
+                window.removeEventListener('blur', abort);
+                card.classList.remove('stop-lift');
+                group.querySelectorAll('.stop-drop').forEach(item=>item.classList.remove('stop-drop'));
+                if (save && active && target !== card) commit(target.dataset.stopId);
+            }
+            function end(e) {
+                if (e.pointerId !== pointer) return;
+                track(e);
+                cancelAnimationFrame(frame);
+                paint();
+                finish(true);
+            }
+            function cancel(e) { if (e.pointerId === pointer) finish(false); }
+            function abort() { finish(false); }
+            window.addEventListener('pointermove', track, true);
+            window.addEventListener('pointerup', end, true);
+            window.addEventListener('pointercancel', cancel, true);
+            window.addEventListener('blur', abort);
+            frame = requestAnimationFrame(paint);
         }
 
         function routeLinks(stops) {
@@ -918,8 +978,10 @@
                                         <div className="category-title font-bold text-lg leading-tight mb-1">{i.title}</div>
                                         <div className="flex flex-wrap items-center gap-3 text-xs my-2" onClick={e=>e.stopPropagation()}>
                                             <button aria-pressed={!!i.completed} onClick={()=>updateTrip({itinerary:trip.itinerary.map(x=>x.id===i.id?{...x,completed:!x.completed}:x)})}>{i.completed?'✓ 已完成':'○ 完成'}</button>
-                                            <button aria-label="拖動排序" style={{touchAction:'none'}} onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
-                                                onPointerUp={e=>{const card=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-stop-id]'); const target=list.find(x=>String(x.id)===card?.dataset.stopId); if(target) move(i.id,target.id);}}>⠿ 拖動</button>
+                                            <button aria-label="拖動排序" className="stop-handle" onPointerDown={e=>startStopDrag(e, key=>{
+                                                const target=list.find(stop=>String(stop.id)===key);
+                                                if(target) move(i.id,target.id);
+                                            })}>⠿ 拖動</button>
                                             <button aria-label="向上移" disabled={!index} onClick={()=>move(i.id,list[index-1].id)}>↑</button>
                                             <button aria-label="向下移" disabled={index===list.length-1} onClick={()=>move(i.id,list[index+1].id)}>↓</button>
                                         </div>
