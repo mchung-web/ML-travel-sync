@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.6 (Cloud Sync)</title>
+    <title>ML Travel - V11.7 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -569,7 +569,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.6 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.7 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -673,6 +673,53 @@
             reader.readAsDataURL(file);
         });
 
+        function tripDayToday(trip, now = new Date()) {
+            const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+            return 1 + (today - Date.parse(trip.startDate + 'T00:00:00Z')) / 86400000;
+        }
+
+        function dayStops(trip, day) {
+            return (trip.itinerary || []).filter(i => i.day === day).sort((a,b) =>
+                (a.routeOrder ?? Infinity) - (b.routeOrder ?? Infinity) || a.time.localeCompare(b.time));
+        }
+
+        function reorderStops(trip, day, from, to) {
+            const stops = dayStops(trip, day);
+            const a = stops.findIndex(i => i.id === from), b = stops.findIndex(i => i.id === to);
+            if (a < 0 || b < 0 || a === b) return trip.itinerary;
+            stops.splice(b, 0, stops.splice(a, 1)[0]);
+            const order = new Map(stops.map((i, n) => [i.id, n]));
+            return trip.itinerary.map(i => i.day === day ? {...i, routeOrder:order.get(i.id)} : i);
+        }
+
+        function routeLinks(stops) {
+            const points = stops.map(i => (i.address || i.title || '').trim()).filter(Boolean);
+            if (points.length === 1) return ['https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(points[0])];
+            const links = [];
+            for (let i = 0; i < points.length - 1; i += 4) {
+                const part = points.slice(i, i + 5);
+                const query = 'origin=' + encodeURIComponent(part[0]) + '&destination=' + encodeURIComponent(part[part.length-1]);
+                const via = part.slice(1,-1);
+                links.push('https://www.google.com/maps/dir/?api=1&travelmode=driving&' + query +
+                    (via.length ? '&waypoints=' + encodeURIComponent(via.join('|')) : ''));
+            }
+            return links;
+        }
+
+        function TodayDashboard({trip, open}) {
+            const day = tripDayToday(trip);
+            const active = day >= 1 && day <= trip.totalDays;
+            const stops = active ? dayStops(trip, day) : [];
+            const next = stops.find(i => !i.completed);
+            return <section className="modern-card p-4 mb-4">
+                <h2 className="text-sm">Today Dashboard</h2>
+                <p className="text-xs text-gray-500 my-2">{active ? 'Day ' + day + ' · 已完成 ' + stops.filter(i => i.completed).length + ' / ' + stops.length :
+                    day < 1 ? trip.startDate + ' 出發' : '旅程已結束'}</p>
+                {next && <p className="text-sm mb-2">下一站 · {next.time} {next.title}</p>}
+                {active && <button className="text-blue-600 text-xs" onClick={open}>查看今日行程</button>}
+            </section>;
+        }
+
         function DetailView({ trip, updateTrip, setView, shareTrip, syncStatus, online }) {
             const [editingHeader, setEditingHeader] = useState(false);
             const [draftName, setDraftName] = useState('');
@@ -726,6 +773,7 @@
                         {trip.cloudId && <p className="sync-label mt-2" data-state={online ? syncStatus[trip.cloudId]?.state : 'offline'}>{syncLabel(syncStatus[trip.cloudId], online)}</p>}
                     </div>
                     <div className="grid grid-cols-1 gap-3">
+                        <TodayDashboard trip={trip} open={()=>setView('itinerary')} />
                         <FeatureTab icon="📅" title="Schedule" color="bg-blue-500" onClick={()=>setView('itinerary')} />
                         <FeatureTab icon="📎" title="Bookings" color="bg-indigo-500" onClick={()=>setView('bookings')} />
                         <FeatureTab icon="🛍️" title="Shopping List" color="bg-pink-500" onClick={()=>setView('shopping')} />
@@ -779,14 +827,19 @@
 
         // --- 3. 每日行程 ---
         function ItineraryView({ trip, updateTrip, setView, setIsUploading }) {
-            const [day, setDay] = useState(1);
+            const [day, setDay] = useState(() => { const d = tripDayToday(trip); return d >= 1 && d <= trip.totalDays ? d : 1; });
             const [form, setForm] = useState({ title: "", time: "09:00", address: "", category: "景點", note: "", day: 1 });
             const [editingId, setEditingId] = useState(null);
             const [navTarget, setNavTarget] = useState(null);
             const [previewImg, setPreviewImg] = useState(null);
             
             const isSpareDay = day > trip.totalDays;
-            const list = (trip.itinerary || []).filter(i => i.day === day).sort((a,b)=>a.time.localeCompare(b.time));
+            const list = dayStops(trip, day);
+            const routes = routeLinks(list);
+            const move = (from, to) => {
+                const itinerary = reorderStops(trip, day, from, to);
+                if (itinerary !== trip.itinerary) updateTrip({itinerary});
+            };
             const photos = (trip.dailyPhotos || {})[day] || [];
 
             const getDayLabel = (d) => {
@@ -853,15 +906,24 @@
                         </div>
 
                         <div className="space-y-4">
-                            {list.map(i => {
+                            {routes.map((url, n) => <a key={url+n} className="block text-xs text-blue-600" href={url} target="_blank" rel="noopener noreferrer">Google Maps · {list.length === 1 ? '地點' : '每日駕車路線'} {routes.length > 1 ? n+1 : ''}</a>)}
+                            {list.map((i, index) => {
                                 const meta = categoryMeta[i.category] || categoryMeta["其他"];
                                 return (
-                                    <div key={i.id} onClick={() => {setEditingId(i.id); setForm({...(i), day: i.day||day});}} className="category-card modern-card p-4 ios-btn" style={{"--category-ink":meta.ink,"--category-line":meta.line,"--category-tint":meta.tint}}>
+                                    <div key={i.id} data-stop-id={i.id} onClick={() => {setEditingId(i.id); setForm({...(i), day: i.day||day});}} className="category-card modern-card p-4 ios-btn" style={{"--category-ink":meta.ink,"--category-line":meta.line,"--category-tint":meta.tint}}>
                                         <div className="flex justify-between text-[11px] font-black mb-1">
                                             <span className="category-ink flex items-center gap-1"><CategoryLineIcon name={i.category}/> {i.category} · {!isSpareDay && i.time}</span>
                                             <button onClick={(e)=>{e.stopPropagation(); updateTrip({itinerary: trip.itinerary.filter(x=>x.id!==i.id)}); setEditingId(null);}} className="text-gray-300">✕</button>
                                         </div>
                                         <div className="category-title font-bold text-lg leading-tight mb-1">{i.title}</div>
+                                        <div className="flex flex-wrap items-center gap-3 text-xs my-2" onClick={e=>e.stopPropagation()}>
+                                            <button aria-pressed={!!i.completed} onClick={()=>updateTrip({itinerary:trip.itinerary.map(x=>x.id===i.id?{...x,completed:!x.completed}:x)})}>{i.completed?'✓ 已完成':'○ 完成'}</button>
+                                            <button aria-label="拖動排序" style={{touchAction:'none'}} onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+                                                onPointerUp={e=>{const card=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-stop-id]'); const target=list.find(x=>String(x.id)===card?.dataset.stopId); if(target) move(i.id,target.id);}}>⠿ 拖動</button>
+                                            <button aria-label="向上移" disabled={!index} onClick={()=>move(i.id,list[index-1].id)}>↑</button>
+                                            <button aria-label="向下移" disabled={index===list.length-1} onClick={()=>move(i.id,list[index+1].id)}>↓</button>
+                                        </div>
+                                        {i.driveMinutes && <p className="text-xs text-gray-500">到此站車程 {i.driveMinutes} 分鐘</p>}
                                         {i.note && <div className="category-note text-xs text-gray-500 mb-2"><CategoryLineIcon name="note"/><span>{i.note}</span></div>}
                                         {i.address && (
                                             <button onClick={(e) => {e.stopPropagation(); setNavTarget(i.address);}} className="category-nav px-3 py-2 rounded-lg text-[11px] font-bold mt-1 flex items-center gap-1 ios-btn w-fit"><CategoryLineIcon name="pin"/> 導航</button>
@@ -879,7 +941,7 @@
                             </div>
                             <input className="detail-input font-bold" placeholder="行程名稱" value={form.title} onChange={e=>setForm({...form, title:e.target.value})} />
                             <div className="flex gap-2">
-                                <input type="time" className="detail-input flex-1 font-bold" value={form.time} onChange={e=>setForm({...form, time:e.target.value})} />
+                                <label className="flex-1 text-xs">預計抵達<input type="time" className="detail-input flex-1 font-bold" value={form.time} onChange={e=>setForm({...form, time:e.target.value})} /></label>
                                 {editingId && (
                                     <select className="detail-input flex-1 font-bold text-blue-600" value={form.day} onChange={e=>setForm({...form, day:parseInt(e.target.value)})}>
                                         {Array.from({length: trip.totalDays}, (_, idx) => <option key={idx+1} value={idx+1}>移至 Day {idx+1}</option>)}
@@ -887,6 +949,7 @@
                                     </select>
                                 )}
                             </div>
+                            <label className="block text-xs">到此站車程（分鐘）<input className="detail-input" type="number" min="0" step="1" value={form.driveMinutes ?? ''} onChange={e=>setForm({...form,driveMinutes:e.target.value.replace(/[^0-9]/g,'')})}/></label>
                             <input className="detail-input font-bold" placeholder="備註" value={form.note} onChange={e=>setForm({...form, note:e.target.value})} />
                             <input className="detail-input" placeholder="地址 (導航用)" value={form.address} onChange={e=>setForm({...form, address:e.target.value})} />
                             <div className="flex gap-2 mt-2">
