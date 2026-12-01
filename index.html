@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.12.2 (Cloud Sync)</title>
+    <title>ML Travel - V11.12.3 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -84,7 +84,7 @@
         #root .category-chip { color: var(--category-ink); background: #fff; border: 1px solid #dfe3e7; display: inline-flex; align-items:center; gap: 4px; }
         #root .category-chip[aria-pressed="true"] { background: var(--category-tint); border-color: var(--category-line); font-weight: 600 !important; }
         #root button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-        #root .stop-handle { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; min-height:44px; min-width:64px; cursor:grab; }
+        #root .stop-handle { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; min-height:32px; min-width:64px; cursor:grab; }
         #root .stop-lift { opacity:.55; }
         #root .stop-drop { outline:2px solid #526d89; outline-offset:2px; }
     </style>
@@ -666,7 +666,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.12.2 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.12.3 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1219,8 +1219,8 @@
                                             <span className="category-ink flex items-center gap-1"><CategoryLineIcon name={i.category}/> {i.category} · {!isSpareDay && i.time}</span>
                                             <button onClick={(e)=>{e.stopPropagation(); remember(trip.itinerary.filter(x=>x.id!==i.id),i); setEditingId(null);}} className="text-gray-300">✕</button>
                                         </div>
-                                        <div className="category-title font-bold text-lg leading-tight mb-1">{i.title}</div>
-                                        <div className="flex flex-wrap items-center gap-3 text-xs my-2" onClick={e=>e.stopPropagation()}>
+                                        <div className="category-title font-bold text-lg leading-tight">{i.title}</div>
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0 text-xs" onClick={e=>e.stopPropagation()}>
                                             <button aria-pressed={!!i.completed} onClick={()=>updateTrip({itinerary:trip.itinerary.map(x=>x.id===i.id?{...x,completed:!x.completed}:x)})}>{i.completed?'✓ 已完成':'○ 完成'}</button>
                                             <button aria-label="拖動排序" className="stop-handle" onPointerDown={e=>startStopDrag(e, key=>{
                                                 const target=list.find(stop=>String(stop.id)===key);
@@ -1232,9 +1232,9 @@
                                         {(trip.bookings||[]).filter(b=>String(b.id)===String(i.bookingId)).map(b=><button key={b.id} className="text-blue-600 text-xs py-2" onClick={e=>{e.stopPropagation();showLinkedFile(b);}}>{safeBookingURL(b.file) ? '開確認書' : '查看預訂'} · {b.title}</button>)}
                                         {i.fixedTime && <p className="text-xs">固定預約 · {i.time}</p>}
                                         {i.driveMinutes && <p className="text-xs text-gray-500">到此站車程 {i.driveMinutes} 分鐘</p>}
-                                        {i.note && <div className="category-note text-xs text-gray-500 mb-2"><CategoryLineIcon name="note"/><span>{i.note}</span></div>}
+                                        {i.note && <div className="category-note text-xs text-gray-500"><CategoryLineIcon name="note"/><span>{i.note}</span></div>}
                                         {i.address && (
-                                            <button onClick={(e) => {e.stopPropagation(); setNavTarget(i.address);}} className="category-nav px-3 py-2 rounded-lg text-[11px] font-bold mt-1 flex items-center gap-1 ios-btn w-fit"><CategoryLineIcon name="pin"/> 導航</button>
+                                            <button onClick={(e) => {e.stopPropagation(); setNavTarget(i.address);}} className="category-nav px-3 py-2 rounded-lg text-[11px] font-bold mt-0.5 flex items-center gap-1 ios-btn w-fit"><CategoryLineIcon name="pin"/> 導航</button>
                                         )}
                                     </div>
                                 );
