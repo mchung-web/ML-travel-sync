@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.13 (Cloud Sync)</title>
+    <title>ML Travel - V11.13.1 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -87,6 +87,18 @@
         #root .stop-handle { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; min-height:32px; min-width:64px; cursor:grab; }
         #root .stop-lift { opacity:.55; }
         #root .stop-drop { outline:2px solid #526d89; outline-offset:2px; }
+
+        #root .stop-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 8px; padding:10px; }
+        #root .stop-editor > * { grid-column:1/-1; min-width:0; margin:0; }
+        #root .stop-editor .detail-input { display:block; box-sizing:border-box; width:100%; min-width:0; height:33px; margin:0; padding:4px 8px; font-size:14px !important; line-height:1.25; }
+        #root .stop-editor .text-xs { font-size:11px !important; line-height:1.35; }
+        #root .stop-editor .editor-categories { gap:4px; padding-bottom:0; }
+        #root .stop-editor .category-chip { padding:3px 6px; min-height:28px; font-size:11px; }
+        #root .stop-editor .category-line-icon { width:13px; height:13px; }
+        #root .stop-editor .editor-time { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:8px; }
+        #root .stop-editor .editor-time label { min-width:0; }
+        #root .stop-editor .duration-field { grid-column:auto; }
+        #root .stop-editor .editor-actions button { min-height:34px; padding:5px 12px; font-size:13px; }
     </style>
 </head>
 <body>
@@ -666,7 +678,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.13 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.13.1 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1190,14 +1202,14 @@
             };
 
             const renderStopForm = (form, setForm, targetId) => (
-                <div aria-label={targetId != null ? "編輯此站" : "新增行程"} role="group" className={`p-5 rounded-[28px] space-y-3 shadow-inner ${targetId != null ? 'bg-yellow-50 border border-yellow-200' : 'bg-gray-100'}`}>
-                    <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                <div aria-label={targetId != null ? "編輯此站" : "新增行程"} role="group" className={`p-5 rounded-[28px] space-y-3 shadow-inner ${targetId != null ? 'stop-editor bg-yellow-50 border border-yellow-200' : 'bg-gray-100'}`}>
+                    <div className="editor-categories flex gap-2 overflow-x-auto no-scrollbar pb-1">
                         {Object.keys(categoryMeta).map(cat => (
                             <button key={cat} onClick={()=>setForm({...form, category: cat})} aria-pressed={form.category === cat} style={{"--category-ink":categoryMeta[cat].ink,"--category-line":categoryMeta[cat].line,"--category-tint":categoryMeta[cat].tint}} className="category-chip flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all"><CategoryLineIcon name={cat}/>{cat}</button>
                         ))}
                     </div>
                     <input className="detail-input font-bold" placeholder="行程名稱" value={form.title} onChange={e=>setForm({...form, title:e.target.value})} />
-                    <div className="flex gap-2">
+                    <div className="editor-time flex gap-2">
                         <label className="flex-1 text-xs">預計抵達<input type="time" className="detail-input flex-1 font-bold" value={form.time} onChange={e=>setForm({...form, time:e.target.value})} /></label>
                         {targetId != null && (
                             <select className="detail-input flex-1 font-bold text-blue-600" value={form.day} onChange={e=>setForm({...form, day:parseInt(e.target.value)})}>
@@ -1207,12 +1219,13 @@
                         )}
                     </div>
                     <label className="block text-xs">連結 Bookings 預訂文件<select className="detail-input" value={form.bookingId||''} onChange={e=>setForm({...form,bookingId:e.target.value})}><option value="">無</option>{(trip.bookings||[]).map(b=><option key={b.id} value={String(b.id)}>{b.title}</option>)}</select></label>
-                    <label className="block text-xs">停留時間（分鐘）<input className="detail-input" type="number" min="0" value={form.stayMinutes ?? ''} onChange={e=>setForm({...form,stayMinutes:e.target.value.replace(/[^0-9]/g,'')})}/></label>
-                    <label className="flex items-center gap-2 text-xs"><input type="checkbox" style={{width:'auto'}} checked={!!form.fixedTime} onChange={e=>setForm({...form,fixedTime:e.target.checked})}/>固定預約時間</label>
-                    <label className="block text-xs">到此站車程（分鐘）<input className="detail-input" type="number" min="0" step="1" value={form.driveMinutes ?? ''} onChange={e=>setForm({...form,driveMinutes:e.target.value.replace(/[^0-9]/g,'')})}/></label>
+                    <label className="duration-field block text-xs">停留時間（分鐘）<input className="detail-input" type="number" min="0" value={form.stayMinutes ?? ''} onChange={e=>setForm({...form,stayMinutes:e.target.value.replace(/[^0-9]/g,'')})}/></label>
+{targetId == null && (<label className="flex items-center gap-2 text-xs"><input type="checkbox" style={{width:'auto'}} checked={!!form.fixedTime} onChange={e=>setForm({...form,fixedTime:e.target.checked})}/>固定預約時間</label>)}
+                    <label className="duration-field block text-xs">到此站車程（分鐘）<input className="detail-input" type="number" min="0" step="1" value={form.driveMinutes ?? ''} onChange={e=>setForm({...form,driveMinutes:e.target.value.replace(/[^0-9]/g,'')})}/></label>
+{targetId != null && (<label className="flex items-center gap-2 text-xs"><input type="checkbox" style={{width:'auto'}} checked={!!form.fixedTime} onChange={e=>setForm({...form,fixedTime:e.target.checked})}/>固定預約時間</label>)}
                     <input className="detail-input font-bold" placeholder="備註" value={form.note} onChange={e=>setForm({...form, note:e.target.value})} />
                     <input className="detail-input" placeholder="地址 (導航用)" value={form.address} onChange={e=>setForm({...form, address:e.target.value})} />
-                    <div className="flex gap-2 mt-2">
+                    <div className="editor-actions flex gap-2 mt-2">
                         <button onClick={()=>{
                             if(!form.title) return;
                             let newItinerary = [...(trip.itinerary || [])];
