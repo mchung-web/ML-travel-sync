@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.11 (Cloud Sync)</title>
+    <title>ML Travel - V11.12 (Cloud Sync)</title>
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395826.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -666,7 +666,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.11 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.12 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -861,6 +861,77 @@
             </section>;
         }
 
+        let leafletReady;
+        function loadRouteMap() {
+            if(window.L) return Promise.resolve(window.L);
+            if(!leafletReady) leafletReady=new Promise((resolve,reject)=>{
+                if(!document.getElementById('route-map-css')){
+                    const css=document.createElement('link');css.id='route-map-css';css.rel='stylesheet';
+                    css.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+                }
+                const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+                script.onload=()=>resolve(window.L);script.onerror=()=>{script.remove();leafletReady=null;reject(Error('地圖未能載入'));};
+                document.head.appendChild(script);
+            });
+            return leafletReady;
+        }
+        const kansaiPlaces = [
+            [/^(姬路城|姫路城)(、天守閣)?$/, [34.83944,134.69389]],
+            [/^好古園$/, [34.83806,134.68972]],
+            [/^淡路夢舞台(?:[（(]安藤忠雄建築[）)])?$/, [34.56085,135.00844]],
+            [/^(?:摩耶山)?[掬揹]星台(?:日落及夜景)?$/, [34.73417,135.20639]],
+            [/^(?:熊野)?那智(?:瀑布|大瀧|の滝)$/, [33.672,135.891]],
+            [/^關西(?:國際)?機場$/, [34.43056,135.23028]]
+        ];
+        function itineraryPoint(stop, kansai) {
+            const address = String(stop.address || '').trim();
+            const match = address.match(/^(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)$/);
+            if (match) {
+                const lat = Number(match[1]), lng = Number(match[2]);
+                return Math.abs(lat)<=85 && Math.abs(lng)<=180 ? [lat,lng] : null;
+            }
+            if (!kansai) return null;
+            return kansaiPlaces.find(([name])=>[address,stop.title||''].some(value=>name.test(value.replace(/\s/g,''))))?.[1] || null;
+        }
+        function TripOverviewMap({trip}) {
+            const [day,setDay]=useState(0), [retry,setRetry]=useState(0), [error,setError]=useState('');
+            const host=useRef(null);
+            const kansai=/關西|南紀|関西/.test(trip.name||'');
+            const days=Array.from({length:trip.totalDays},(_,n)=>n+1);
+            const stops=(day?[day]:days).flatMap(d=>dayStops(trip,d));
+            const pins=stops.map(stop=>({title:stop.title,day:stop.day,point:itineraryPoint(stop,kansai)})).filter(p=>p.point);
+            const signature=JSON.stringify(pins);
+            useEffect(()=>{
+                let active=true,map;
+                setError('');
+                if(pins.length || kansai)loadRouteMap().then(L=>{
+                    if(!active || !host.current)return;
+                    map=L.map(host.current,{scrollWheelZoom:false});
+                    const layer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+                    layer.once('tileerror',()=>{if(active)setError('底圖未能完整載入。');});
+                    for(const d of days){
+                        const points=pins.filter(p=>p.day===d);
+                        const color=['#365f87','#9d5743','#397660','#79578a','#926d31','#447783'][(d-1)%6];
+                        if(points.length>1)L.polyline(points.map(p=>p.point),{color,weight:2,dashArray:'5 6',interactive:false}).addTo(map);
+                        for(const p of points){
+                            const label=document.createElement('span');label.textContent='D'+d+' · '+p.title;
+                            L.circleMarker(p.point,{radius:7,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).addTo(map).bindPopup(label);
+                        }
+                    }
+                    if(pins.length)map.fitBounds(L.latLngBounds(pins.map(p=>p.point)),{padding:[25,25],maxZoom:14});
+                    else map.setView([34.22,135.45],8);
+                }).catch(()=>{if(active)setError('地圖未能載入。');});
+                return ()=>{active=false;if(map)map.remove();};
+            },[signature,day,kansai,retry]);
+            return <section className="modern-card p-4 mb-4">
+                <div className="flex justify-between items-center gap-2 mb-3"><h2 className="font-bold">行程地圖</h2>
+                <select aria-label="地圖顯示範圍" style={{width:'auto'}} value={day} onChange={e=>setDay(Number(e.target.value))}><option value={0}>全程</option>{days.map(d=><option key={d} value={d}>Day {d}</option>)}</select></div>
+                {(pins.length>0 || kansai) && <div ref={host} aria-label="行程站點地圖" style={{height:260,isolation:'isolate',background:'#eef1f2',borderRadius:12}}/>}
+                <p className="mt-2 text-xs text-gray-600">{pins.length ? '已標示 '+pins.length+' / '+stops.length+' 站。虛線表示同日站點次序。' : '暫無已定位站點。可喺站點地址填入緯度、經度。'}</p>
+                {error && <p role="status">{error} <button onClick={()=>setRetry(n=>n+1)}>重試</button></p>}
+            </section>;
+        }
+
         function ParkingCard({trip, updateTrip}) {
             const saved = trip.parkingSpot;
             const [draft, setDraft] = useState(null);
@@ -1040,6 +1111,7 @@
                     </div>
                     <div className="grid grid-cols-1 gap-3">
                         <OfflinePack trip={trip}/>
+                        <TripOverviewMap key={'map-'+trip.id} trip={trip}/>
                         <ParkingCard key={trip.id} trip={trip} updateTrip={updateTrip}/>
                         <TodayDashboard updateTrip={updateTrip} trip={trip} open={()=>setView('itinerary')} />
                         <FeatureTab icon="📅" title="Schedule" color="bg-blue-500" onClick={()=>setView('itinerary')} />
