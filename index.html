@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.13.2 (Cloud Sync)</title>
+    <title>ML Travel - V11.13.3 (Cloud Sync)</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -527,6 +527,26 @@
 
             const activeTrip = trips.find(t => t.id === activeId);
             
+            const addBooking = async booking => {
+                const target = tripRef.current.find(t => t.id === activeId);
+                if (!target) throw new Error('搵唔到呢個行程。');
+                if (target.cloudId) {
+                    if (!navigator.onLine || awaitingImportedCloud.current.has(target.cloudId))
+                        throw new Error('請連線並等行程同步完成，再按新增。');
+                    const ref = db.collection('shared_trips').doc(target.cloudId);
+                    await db.runTransaction(async tx => {
+                        const doc = await tx.get(ref);
+                        if (!doc.exists) throw new Error('搵唔到共用行程。');
+                        const rows = doc.data().data.bookings || [];
+                        if (!rows.some(b => b.id === booking.id))
+                            tx.update(ref, {'data.bookings': [...rows, booking], lastUpdate: Date.now()});
+                    });
+                } else {
+                    let full = false;
+                    await setTrips(prev => prev.map(t => t.id !== target.id ? t : {...t, bookings: [...(t.bookings || []).filter(b=>b.id!==booking.id), booking]}), r => {full = r.full});
+                    if (!full) throw new Error('本機未能完整儲存附件。');
+                }
+            };
             const updateTrip = (data, baseStops) => {
                 const target = tripRef.current.find(t => t.id === activeId);
                 if (target && target.cloudId && awaitingImportedCloud.current.has(target.cloudId)) {
@@ -596,7 +616,7 @@
                 if (view === 'list') return <ListView trips={trips} setTrips={setTrips} setView={setView} setActiveId={setActiveId} joinTrip={joinTrip} importTrips={importTrips} syncStatus={syncStatus} online={online} storageStatus={storageStatus} />;
                 if (!activeTrip) return null;
 
-                const props = { trip: activeTrip, updateTrip, setView, rates, shareTrip, setIsUploading, syncStatus, online };
+                const props = { addBooking, trip: activeTrip, updateTrip, setView, rates, shareTrip, setIsUploading, syncStatus, online };
                 switch(view) {
                     case 'detail': return <DetailView {...props} />;
                     case 'itinerary': return <ItineraryView {...props} />;
@@ -681,7 +701,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.13.2 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.13.3 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1322,12 +1342,15 @@
         }
 
         // --- 4. 預訂附件 ---
-        function BookingsView({ trip, updateTrip, setView, setIsUploading }) {
+        function BookingsView({ addBooking, trip, updateTrip, setView, setIsUploading }) {
             const cats = ["機票", "酒店", "門票", "餐廳", "其他"];
             const [form, setForm] = useState({ title: "", cat: "酒店", file: null });
             const [editingId, setEditingId] = useState(null);
             const [preview, setPreview] = useState(null);
 
+            const draftId = useRef(null);
+            const [saving, setSaving] = useState(false);
+            const [error, setError] = useState('');
             return (
                 <div className="safe-top min-h-screen bg-white pb-24">
                     <div className="px-6 py-4 border-b flex justify-between items-center sticky top-0 bg-white z-40">
@@ -1350,16 +1373,26 @@
                                     }} />
                                 </label>
                             )}
+                            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
                             <div className="flex gap-2">
-                                <button onClick={()=>{
-                                    if(!form.title || (!form.file && !editingId)) return alert("請填寫名稱並上傳檔案");
-                                    let newBookings = [...(trip.bookings||[])];
-                                    if(editingId) newBookings = newBookings.map(b => b.id === editingId ? {...b, title: form.title, cat: form.cat} : b);
-                                    else newBookings.push({...form, id: Date.now()});
-                                    updateTrip({bookings: newBookings});
-                                    setForm({title:"", cat:"酒店", file:null}); setEditingId(null);
+                                <button disabled={saving} onClick={async ()=>{
+                                    if(!form.title.trim() || (!form.file && !editingId)) return alert("請填寫名稱並上傳檔案");
+                                    setError('');
+                                    setSaving(true);
+                                    try {
+                                        if(editingId) {
+                                            await updateTrip({bookings: trip.bookings.map(b => b.id === editingId ? {...b, title: form.title, cat: form.cat} : b)});
+                                        } else {
+                                            if (!draftId.current) draftId.current = Date.now();
+                                            await addBooking({...form, id: draftId.current});
+                                        }
+                                        draftId.current = null;
+                                        setForm({title:"", cat:"酒店", file:null}); setEditingId(null);
+                                    } catch (e) {
+                                        setError('儲存未確認，請保留此頁再試。' + (e.message || e.code || ''));
+                                    } finally { setSaving(false); }
                                 }} className={`flex-1 text-white py-4 rounded-2xl font-black shadow-lg ios-btn ${editingId ? 'bg-yellow-500' : 'bg-indigo-600'}`}>
-                                    {editingId ? '儲存' : '＋ 新增附件'}
+                                    {saving ? '儲存中…' : editingId ? '儲存' : '＋ 新增附件'}
                                 </button>
                                 {editingId && <button onClick={()=>{setEditingId(null); setForm({title:"", cat:"酒店", file:null});}} className="px-5 bg-white text-gray-500 py-4 rounded-2xl font-black shadow-sm border border-gray-200">取消</button>}
                             </div>
