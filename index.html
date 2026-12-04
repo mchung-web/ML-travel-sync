@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.13.4 (Cloud Sync)</title>
+    <title>ML Travel - V11.14 (Cloud Sync)</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -702,7 +702,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.13.4 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.14 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1601,6 +1601,24 @@
             const currs = ["HKD", "TWD", "JPY", "KRW", "CNY", "USD", "THB"];
             const [form, setForm] = useState({ title:"", amount:"", curr:"HKD", cat:"餐飲" });
             
+            const providers = ['待確認','Pie VAT','Global Blue','JP Refund','J-Tax Refund','其他'];
+            const stages = ['待登記','待海關確認','待申請退款','等候入帳','已收款','取消'];
+            const tracked = (trip.expenses || []).filter(item => item.refund);
+            const pending = tracked.filter(item => !['已收款','取消'].includes(item.refund.stage));
+            const received = tracked.reduce((sum,item) => {
+                if (item.refund.stage !== '已收款') return sum;
+                return sum + Number(item.refund.amount || 0) * (rates[item.curr] || 1) / (rates[totalCurr] || 1);
+            },0);
+            const editor = useRef(null);
+            function edit(item) {
+                setDay(item.day);
+                setEditingId(item.id);
+                setForm(item);
+                editor.current?.scrollIntoView({block:'start'});
+            }
+            function changeRefund(fields) {
+                setForm({...form,refund:{...form.refund,...fields}});
+            }
             const list = (trip.expenses || []).filter(e => e.day === day);
             
             // 根據使用者選擇的 totalCurr 幣別即時換算總額
@@ -1631,16 +1649,30 @@
                                 </select>
                             </div>
                             <div className="relative z-10 text-4xl font-black italic">{totalCurr} {total.toLocaleString(undefined,{maximumFractionDigits:0})}</div>
-                            <div className="hidden"></div>
+                            {received > 0 && <p className="relative text-sm mt-2">已退 {totalCurr} {received.toFixed(2)} · 實付 {totalCurr} {(total-received).toFixed(2)}</p>}
                         </div>
+                        {tracked.length > 0 && <details className="modern-card p-4 mb-4 text-sm">
+                            <summary className="cursor-pointer">全程退稅 · 待跟進 {pending.length} 筆</summary>
+                            {providers.map(provider => {
+                                const rows = tracked.filter(i=>i.refund.provider===provider);
+                                if (!rows.length) return null;
+                                return <section key={provider} className="mt-4">
+                                    <h3 className="font-semibold">{provider}</h3>
+                                    {rows.map(i=><button key={i.id} className="block text-left w-full border-b py-2" onClick={()=>edit(i)}>
+                                        {i.day==='前'?'旅行前':'D'+i.day} · {i.title} · {i.curr} {i.amount}
+                                        <span className="block text-xs text-gray-600">{i.refund.stage} {i.refund.amount && i.refund.stage!=='取消' && (' · '+i.curr+' '+i.refund.amount)} {i.refund.note}</span>
+                                    </button>)}
+                                </section>;
+                            })}
+                        </details>}
                         <div className="flex gap-2 overflow-x-auto no-scrollbar mb-6">
                             {['前', ...Array.from({length: trip.totalDays}, (_, i) => i + 1)].map(d => (
-                                <button key={d} onClick={()=>{setDay(d); setEditingId(null);}} className={`flex-shrink-0 px-4 h-12 rounded-2xl font-black transition-all ${day===d?'bg-orange-500 text-white shadow-lg':'bg-gray-100 text-gray-400'}`}>
+                                <button key={d} onClick={()=>{if(editingId) setForm({title:"",amount:"",curr:form.curr,cat:form.cat}); setDay(d); setEditingId(null);}} className={`flex-shrink-0 px-4 h-12 rounded-2xl font-black transition-all ${day===d?'bg-orange-500 text-white shadow-lg':'bg-gray-100 text-gray-400'}`}>
                                     {d === '前' ? '旅行前' : `Day ${d}`}
                                 </button>
                             ))}
                         </div>
-                        <div className={`p-5 rounded-[28px] space-y-3 mb-6 ${editingId ? 'bg-yellow-50 border border-yellow-200' : 'bg-gray-100'}`}>
+                        <div ref={editor} style={{scrollMarginTop:90}} className={`p-5 rounded-[28px] space-y-3 mb-6 ${editingId ? 'bg-yellow-50 border border-yellow-200' : 'bg-gray-100'}`}>
                             <div className="flex gap-2">
                                 <select className="bg-white px-3 rounded-xl font-bold text-xs h-11 flex-1 shadow-sm border border-gray-100" value={form.curr} onChange={e=>setForm({...form, curr:e.target.value})}>
                                     {currs.map(c=><option key={c} value={c}>{c}</option>)}
@@ -1651,7 +1683,31 @@
                             </div>
                             <input className="detail-input font-bold" placeholder="項目名稱" value={form.title} onChange={e=>setForm({...form, title:e.target.value})} />
                             <input type="number" className="detail-input font-black text-orange-600" placeholder="金額" value={form.amount} onChange={e=>setForm({...form, amount:e.target.value})} />
+                            <label className="flex items-center gap-2 text-sm py-1">
+                                <input type="checkbox" style={{width:18,height:18}} checked={!!form.refund}
+                                    onChange={e=>setForm({...form,refund:e.target.checked ? {provider:providers[0],stage:stages[0],amount:'',note:''} : null})}/>
+                                跟進退稅
+                            </label>
+                            {form.refund && <div className="space-y-2 text-xs">
+                                <div className="grid grid-cols-2 gap-2">
+                                    <label>退稅服務商<select className="detail-input" value={form.refund.provider} onChange={e=>changeRefund({provider:e.target.value})}>
+                                        {providers.map(x=><option key={x}>{x}</option>)}
+                                    </select></label>
+                                    <label>進度<select className="detail-input" value={form.refund.stage} onChange={e=>changeRefund({stage:e.target.value})}>
+                                        {stages.map(x=><option key={x}>{x}</option>)}
+                                    </select></label>
+                                </div>
+                                {form.refund.stage!=='取消' && <label className="block">{form.refund.stage==='已收款'?'實收退款':'預計退款（可稍後填）'} · {form.curr}
+                                    <input type="number" inputMode="decimal" min="0" className="detail-input" value={form.refund.amount} onChange={e=>changeRefund({amount:e.target.value})}/>
+                                </label>}
+                                <input className="detail-input" placeholder="單據編號、服務商或備註（選填）" value={form.refund.note} onChange={e=>changeRefund({note:e.target.value})}/>
+                            </div>}
                             <button onClick={()=>{
+                                if(form.refund && form.refund.stage!=='取消') {
+                                    const amount=Number(form.refund.amount);
+                                    if(!Number.isFinite(amount) || amount<0 || amount>Number(form.amount)) return alert('請核對退款金額及幣別');
+                                    if(form.refund.stage==='已收款' && !form.refund.amount) return alert('請填寫實收退款金額');
+                                }
                                 if(!form.title || !form.amount) return;
                                 let newExp = [...(trip.expenses||[])];
                                 if(editingId) newExp = newExp.map(x=>x.id===editingId ? {...x, ...form} : x);
@@ -1664,10 +1720,10 @@
                         </div>
                         <div className="space-y-3">
                             {list.map(i => (
-                                <div key={i.id} onClick={()=>{setEditingId(i.id); setForm(i); window.scrollTo(0,0);}} className="modern-card p-4 flex justify-between items-center shadow-sm ios-btn">
+                                <div key={i.id} onClick={()=>{edit(i);}} className="modern-card p-4 flex justify-between items-center shadow-sm ios-btn">
                                     <div className="flex items-center gap-3">
                                         <div className="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center text-lg">{cats.find(c=>c.n===i.cat)?.i || '💰'}</div>
-                                        <div><div className="font-bold text-sm">{i.title}</div><div className="text-[10px] text-gray-400 font-mono uppercase">{i.curr} {i.amount}</div></div>
+                                        <div><div className="font-bold text-sm">{i.title}</div><div className="text-[10px] text-gray-400 font-mono uppercase">{i.curr} {i.amount}</div>{i.refund && <div className="text-xs text-gray-600">{i.refund.provider} · {i.refund.stage}</div>}</div>
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <div className="font-black text-orange-600">
@@ -1675,7 +1731,7 @@
                                             {i.curr !== totalCurr && <span className="text-[10px] text-gray-400 mr-1">≈ {totalCurr}</span>}
                                             {((i.amount * (rates[i.curr]||1)) / (rates[totalCurr]||1)).toFixed(0)}
                                         </div>
-                                        <button onClick={(e)=>{e.stopPropagation(); updateTrip({expenses: trip.expenses.filter(x=>x.id!==i.id)}); setEditingId(null);}} className="text-gray-200 p-2">✕</button>
+                                        <button onClick={(e)=>{e.stopPropagation(); updateTrip({expenses: trip.expenses.filter(x=>x.id!==i.id)}); if(editingId===i.id){setEditingId(null);setForm({title:"",amount:"",curr:form.curr,cat:form.cat});}}} className="text-gray-200 p-2">✕</button>
                                     </div>
                                 </div>
                             ))}
