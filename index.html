@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.14 (Cloud Sync)</title>
+    <title>ML Travel - V11.15 (Cloud Sync)</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -702,7 +702,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.14 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.15 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -880,6 +880,47 @@
             window.addEventListener('pointercancel', cancel, true);
             window.addEventListener('blur', abort);
             frame = requestAnimationFrame(paint);
+        }
+
+        function mapLinks(points,key) {
+            if(!points.length)return {};
+            const single=points.length===1;
+            const params=new URLSearchParams(single?{q:points[0]}:{origin:points[0],destination:points[points.length-1]});
+            if(points.length>2)params.set('waypoints',points.slice(1,-1).join('|'));
+            const embed=key.startsWith('AIza') && points.length<=22 ? 'https://www.google.com/maps/embed/v1/'+(single?'place':'directions')+'?key='+encodeURIComponent(key)+'&language=zh-TW&'+(single?'':'mode=driving&')+params : '';
+            const link='https://www.google.com/maps/'+(single?'search/?api=1&query='+encodeURIComponent(points[0]):'dir/?api=1&travelmode=driving&'+params);
+            return {embed,link:points.length<=11 && link.length<=2048?link:''};
+        }
+        function DailyMap({trip}) {
+            const today=tripDayToday(trip);
+            const [selected,choose]=useState(today>=1 && today<=trip.totalDays?today:1);
+            const day=Math.min(selected,trip.totalDays);
+            const [choices,setChoices]=useState({});
+            const rows=dayStops(trip,day).map(i=>{
+                const slot=day+'-'+i.id, address=String(i.address||'').trim();
+                const place=/https?:|[|]|^(午餐|晚餐|早餐|休息|待定)$/i.test(address)?'':address;
+                const choice=choices[slot]||{};
+                const value=(choice.text??place).trim();
+                return {slot,title:i.title,place,choice,value,on:!!value&&!/https?:|[|]/i.test(value)&&choice.on!==false};
+            });
+            const points=rows.filter(i=>i.on).map(i=>i.value).filter((p,n,a)=>p!==a[n-1]);
+            const {embed,link}=mapLinks(points,'__MAPS_BROWSER_KEY__');
+            const change=(slot,patch)=>setChoices(old=>({...old,[slot]:{...old[slot],...patch}}));
+            return <section className="modern-card p-4 text-sm">
+                <div className="flex items-center justify-between"><h2>每日駕車地圖</h2>
+                <select aria-label="地圖日期" value={day} onChange={e=>choose(Number(e.target.value))}>
+                {Array.from({length:trip.totalDays},(_,n)=><option key={n} value={n+1}>Day {n+1}</option>)}</select></div>
+                {embed && <iframe title={'Day '+day+' Google 地圖'} loading="lazy" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="w-full rounded-xl mt-3" style={{height:300,border:0}} src={embed}/>}
+                <p className="mt-2 text-xs">{!rows.length?'當日未有行程':!points.length?'請展開站點，填寫地名連城市或地址。':points.length+' 個地點 · '+(points.length===1?'再選一站即可規劃路線':'按行程次序顯示')}{rows.some(i=>!i.on)&&' · '+rows.filter(i=>!i.on).length+' 項未加入'}</p>
+                {!!rows.length&&<details className="my-2 text-xs"><summary className="py-2">核對及選擇站點</summary>
+                <p>只影響今次地圖。永久地址請喺行程卡修改。請核對分店同停車場。</p>
+                {rows.map(i=><div key={i.slot} className="my-2">
+                <label className="flex gap-2 items-center py-1"><input type="checkbox" disabled={!i.value||/https?:|[|]/i.test(i.value)} checked={i.on} onChange={e=>change(i.slot,{on:e.target.checked})}/>{i.title}</label>
+                <input className="w-full border rounded p-2 text-base" aria-label={i.title+' 地圖地址'} placeholder="地名連城市或地址" value={i.choice.text??i.place} onChange={e=>change(i.slot,{text:e.target.value,on:true})}/></div>)}</details>}
+                {link && <a className="inline-block text-blue-600 py-2" href={link} target="_blank" rel="noopener noreferrer">用 Google Maps 開啟{points.length===1?'地點':'路線'} ↗</a>}
+                {points.length>0&&!link&&<p>請減少站點或縮短地址，再開啟 Google Maps。</p>}
+                {link&&points.length>5&&<p className="text-xs">手機瀏覽器可能略過中途站，請用 Google Maps App 核對站數。</p>}
+            </section>;
         }
 
         function TodayDashboard({trip, open, updateTrip}) {
@@ -1109,6 +1150,7 @@
                     </div>
                     <div className="grid grid-cols-1 gap-3">
                         <OfflinePack trip={trip}/>
+                        <DailyMap key={trip.id} trip={trip}/>
                         <ParkingCard key={trip.id} trip={trip} updateTrip={updateTrip}/>
                         <TodayDashboard updateTrip={updateTrip} trip={trip} open={()=>setView('itinerary')} />
                         <FeatureTab icon="📅" title="Schedule" color="bg-blue-500" onClick={()=>setView('itinerary')} />
