@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.15 (Cloud Sync)</title>
+    <title>ML Travel - V11.15.1 (Cloud Sync)</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -702,7 +702,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.15 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.15.1 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1149,17 +1149,17 @@
                         {trip.cloudId && <p className="sync-label mt-2" data-state={online ? syncStatus[trip.cloudId]?.state : 'offline'}>{syncLabel(syncStatus[trip.cloudId], online)}</p>}
                     </div>
                     <div className="grid grid-cols-1 gap-3">
-                        <OfflinePack trip={trip}/>
-                        <DailyMap key={trip.id} trip={trip}/>
                         <ParkingCard key={trip.id} trip={trip} updateTrip={updateTrip}/>
                         <TodayDashboard updateTrip={updateTrip} trip={trip} open={()=>setView('itinerary')} />
                         <FeatureTab icon="📅" title="Schedule" color="bg-blue-500" onClick={()=>setView('itinerary')} />
+                        <DailyMap key={trip.id} trip={trip}/>
                         <FeatureTab icon="📎" title="Bookings" color="bg-indigo-500" onClick={()=>setView('bookings')} />
                         <FeatureTab icon="🛍️" title="Shopping List" color="bg-pink-500" onClick={()=>setView('shopping')} />
                         <FeatureTab icon="💰" title="Expenses" color="bg-orange-500" onClick={()=>setView('expenses')} />
                         <FeatureTab icon="💱" title="Exchange" color="bg-teal-500" onClick={()=>setView('converter')} />
                         <FeatureTab icon="🧳" title="Packing" color="bg-emerald-500" onClick={()=>setView('packing')} />
                         <FeatureTab title="OOTD / Photos" onClick={()=>setView('photos')} />
+                        <OfflinePack trip={trip}/>
                     </div>
                     {editingHeader && (
                         <div className="fixed inset-0 bg-black/40 z-[100] flex items-center justify-center p-4" role="presentation">
