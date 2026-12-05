@@ -1,0 +1,43 @@
+name: ML Travel Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare public site with restricted Maps browser key
+        env:
+          MAP_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          mkdir dist
+          cp manifest.webmanifest dist/
+          python3 - <<'PY'
+          import os,re,pathlib
+          key=os.environ['MAP_KEY'].strip()
+          if not re.fullmatch(r'AIza[\w-]{35}',key,re.ASCII):
+              raise SystemExit('Missing or invalid Maps browser key')
+          html=pathlib.Path('index.html').read_text()
+          assert html.count('__MAPS_BROWSER_KEY__')==1
+          pathlib.Path('dist/index.html').write_text(html.replace('__MAPS_BROWSER_KEY__',key))
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
