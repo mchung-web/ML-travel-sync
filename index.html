@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.15.1 (Cloud Sync)</title>
+    <title>ML Travel - V11.16 (Cloud Sync)</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -702,7 +702,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.15.1 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.16 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1664,11 +1664,13 @@
             const list = (trip.expenses || []).filter(e => e.day === day);
             
             // 根據使用者選擇的 totalCurr 幣別即時換算總額
-            const total = (trip.expenses || []).reduce((s, e) => {
+            const sumExpenses = items => items.reduce((s, e) => {
                 const amountInHKD = parseFloat(e.amount) * (rates[e.curr] || 1);
                 const finalAmount = amountInHKD / (rates[totalCurr] || 1);
                 return s + finalAmount;
             }, 0);
+            const total = sumExpenses(trip.expenses || []);
+            const dailyTotal = sumExpenses(list);
 
             return (
                 <div className="safe-top min-h-screen bg-white pb-20">
@@ -1691,6 +1693,10 @@
                                 </select>
                             </div>
                             <div className="relative z-10 text-4xl font-black italic">{totalCurr} {total.toLocaleString(undefined,{maximumFractionDigits:0})}</div>
+                            <div aria-live="polite" aria-atomic="true" className="relative z-10 mt-3 pt-3 border-t border-white/20 flex flex-wrap items-baseline justify-between gap-1">
+                                <span className="text-sm">{day==='前'?'旅行前':'Day '+day} 花費 <span className="text-xs opacity-75">· {list.length} 筆</span></span>
+                                <span className="text-lg font-semibold tabular-nums">{totalCurr} {dailyTotal.toLocaleString(undefined,{maximumFractionDigits:0})}</span>
+                            </div>
                             {received > 0 && <p className="relative text-sm mt-2">已退 {totalCurr} {received.toFixed(2)} · 實付 {totalCurr} {(total-received).toFixed(2)}</p>}
                         </div>
                         {tracked.length > 0 && <details className="modern-card p-4 mb-4 text-sm">
