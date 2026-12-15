@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.16 (Cloud Sync)</title>
+    <title>ML Travel - V11.17 (Cloud Sync)</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -702,7 +702,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.16 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.17 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1671,6 +1671,15 @@
             }, 0);
             const total = sumExpenses(trip.expenses || []);
             const dailyTotal = sumExpenses(list);
+            const summary = day === 'Summary';
+            const categories = new Map(cats.map(c => [c.n, []]));
+            if (summary) {
+                for (const expense of trip.expenses || []) {
+                    const name = expense.cat || '未分類';
+                    if (!categories.has(name)) categories.set(name, []);
+                    categories.get(name).push(expense);
+                }
+            }
 
             return (
                 <div className="safe-top min-h-screen bg-white pb-20">
@@ -1693,10 +1702,10 @@
                                 </select>
                             </div>
                             <div className="relative z-10 text-4xl font-black italic">{totalCurr} {total.toLocaleString(undefined,{maximumFractionDigits:0})}</div>
-                            <div aria-live="polite" aria-atomic="true" className="relative z-10 mt-3 pt-3 border-t border-white/20 flex flex-wrap items-baseline justify-between gap-1">
+                            {!summary && <div aria-live="polite" aria-atomic="true" className="relative z-10 mt-3 pt-3 border-t border-white/20 flex flex-wrap items-baseline justify-between gap-1">
                                 <span className="text-sm">{day==='前'?'旅行前':'Day '+day} 花費 <span className="text-xs opacity-75">· {list.length} 筆</span></span>
                                 <span className="text-lg font-semibold tabular-nums">{totalCurr} {dailyTotal.toLocaleString(undefined,{maximumFractionDigits:0})}</span>
-                            </div>
+                            </div>}
                             {received > 0 && <p className="relative text-sm mt-2">已退 {totalCurr} {received.toFixed(2)} · 實付 {totalCurr} {(total-received).toFixed(2)}</p>}
                         </div>
                         {tracked.length > 0 && <details className="modern-card p-4 mb-4 text-sm">
@@ -1714,12 +1723,22 @@
                             })}
                         </details>}
                         <div className="flex gap-2 overflow-x-auto no-scrollbar mb-6">
-                            {['前', ...Array.from({length: trip.totalDays}, (_, i) => i + 1)].map(d => (
+                            {['前', ...Array.from({length: trip.totalDays}, (_, i) => i + 1), 'Summary'].map(d => (
                                 <button key={d} onClick={()=>{if(editingId) setForm({title:"",amount:"",curr:form.curr,cat:form.cat}); setDay(d); setEditingId(null);}} className={`flex-shrink-0 px-4 h-12 rounded-2xl font-black transition-all ${day===d?'bg-orange-500 text-white shadow-lg':'bg-gray-100 text-gray-400'}`}>
-                                    {d === '前' ? '旅行前' : `Day ${d}`}
+                                    {d === '前' ? '旅行前' : d === 'Summary' ? d : `Day ${d}`}
                                 </button>
                             ))}
                         </div>
+                        {summary ? <section className="modern-card p-4">
+                            <h3 className="font-bold mb-2">全程分類花費</h3>
+                            {!trip.expenses?.length ? <p className="text-sm text-gray-500">暫時未有記帳</p> :
+                                <dl className="divide-y">{Array.from(categories, ([name, items]) => (
+                                    <div key={name} className="flex justify-between items-baseline gap-3 py-2">
+                                        <dt>{name}</dt>
+                                        <dd className="font-semibold tabular-nums">{totalCurr} {sumExpenses(items).toLocaleString(undefined,{maximumFractionDigits:0})}</dd>
+                                    </div>
+                                ))}</dl>}
+                        </section> : <>
                         <div ref={editor} style={{scrollMarginTop:90}} className={`p-5 rounded-[28px] space-y-3 mb-6 ${editingId ? 'bg-yellow-50 border border-yellow-200' : 'bg-gray-100'}`}>
                             <div className="flex gap-2">
                                 <select className="bg-white px-3 rounded-xl font-bold text-xs h-11 flex-1 shadow-sm border border-gray-100" value={form.curr} onChange={e=>setForm({...form, curr:e.target.value})}>
@@ -1784,6 +1803,7 @@
                                 </div>
                             ))}
                         </div>
+                        </>}
                     </div>
                 </div>
             );
