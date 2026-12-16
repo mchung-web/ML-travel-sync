@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>ML Travel - V11.17 (Cloud Sync)</title>
+    <title>ML Travel - V11.18 (Cloud Sync)</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -702,7 +702,7 @@
                     <div className="flex justify-between items-center mb-8">
                         <div className="flex items-center gap-3">
                             <img src={GIRAFFE_ICON_URL} alt="ML Travel giraffe" className="brand-mark" />
-                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.17 · Cloud Sync</p></div>
+                            <div><h1 className="text-2xl font-black">ML Travel</h1><p className="text-[10px] text-blue-500 font-bold">V11.18 · Cloud Sync</p></div>
                         </div>
                         <button onClick={() => setShowModal(true)} className="bg-blue-600 text-white w-10 h-10 rounded-full shadow-lg text-2xl ios-btn">＋</button>
                     </div>
@@ -1633,13 +1633,63 @@
         }
 
         // --- 7. 記帳中心 (【修復】可以自由選擇總結貨幣) ---
+        function ExpenseSummary({ expenses, cats, sumExpenses, total, currency }) {
+            const groups = new Map(cats.map(c => [c.n, { color:c.color, items:[] }]));
+            for (const expense of expenses) {
+                const name = expense.cat || '未分類';
+                if (!groups.has(name)) {
+                    const hue = ((groups.size - cats.length) * 137 + 185) % 360;
+                    groups.set(name, { color:`hsl(${hue}, 45%, 44%)`, items:[] });
+                }
+                groups.get(name).items.push(expense);
+            }
+            const rows = Array.from(groups, ([name, group]) => ({
+                name, color:group.color, amount:sumExpenses(group.items)
+            }));
+            const canPlot = total > 0 && Number.isFinite(total) && rows.every(row => row.amount >= 0);
+            const stops = [];
+            if (canPlot) {
+                let runningTotal = 0;
+                for (const row of rows) {
+                    if (row.amount === 0) continue;
+                    stops.push(`${row.color} ${runningTotal / total * 100}%`);
+                    runningTotal += row.amount;
+                    stops.push(`${row.color} ${runningTotal / total * 100}%`);
+                }
+            }
+            const percent = new Intl.NumberFormat('zh-HK',{style:'percent',maximumFractionDigits:1});
+            return <section className="modern-card p-4">
+                <h3 className="font-bold mb-2">全程分類花費</h3>
+                {expenses.length === 0 ? <p className="text-sm text-gray-500">暫時未有記帳</p> : <>
+                    {canPlot ? <div role="img" aria-label="全程分類花費圓形圖，各類金額及佔比見下方圖例"
+                        className="mx-auto my-4 rounded-full"
+                        style={{width:'min(11rem, 100%)', aspectRatio:'1', backgroundImage:`conic-gradient(${stops.join(', ')})`}} /> :
+                        <p className="text-sm text-gray-500 my-3">{rows.some(row => row.amount < 0) ? '分類小計含負數，以下列出各類金額。' : '總花費為零，暫無佔比。'}</p>}
+                    <dl className="divide-y">{rows.map(({name, color, amount}) => (
+                        <div key={name} className="flex justify-between items-center gap-3 py-2">
+                            <dt className="flex items-center gap-2 min-w-0">
+                                <span aria-hidden="true" className="w-3 h-3 rounded-full flex-shrink-0" style={{backgroundColor:color}} />
+                                <span>{name}</span>
+                                {canPlot && <span className="text-xs text-gray-600 tabular-nums">{percent.format(amount / total)}</span>}
+                            </dt>
+                            <dd className="font-semibold tabular-nums text-right">{currency} {amount.toLocaleString(undefined,{maximumFractionDigits:0})}</dd>
+                        </div>
+                    ))}</dl>
+                </>}
+            </section>;
+        }
+
         function ExpensesView({ trip, updateTrip, setView, rates }) {
             const [day, setDay] = useState('前'); 
             const [editingId, setEditingId] = useState(null);
             // 讀取用戶上次選取的總結幣別，預設為 HKD
             const [totalCurr, setTotalCurr] = useState(() => { try { return localStorage.getItem('ML_EXPENSE_CURR') || 'HKD'; } catch (e) { return 'HKD'; } });
             
-            const cats = [{n:"餐飲",i:"🍜"},{n:"交通",i:"🚕"},{n:"住宿",i:"🏨"},{n:"購物",i:"🛍️"},{n:"門票",i:"🎟️"},{n:"其他",i:"💰"}];
+            const cats = [
+                {n:"餐飲",i:"🍜",color:"#C46A32"}, {n:"交通",i:"🚕",color:"#388667"},
+                {n:"住宿",i:"🏨",color:"#8161A8"}, {n:"購物",i:"🛍️",color:"#B6537C"},
+                {n:"門票",i:"🎟️",color:"#40769D"}, {n:"其他",i:"💰",color:"#9F8A55"}
+            ];
             const currs = ["HKD", "TWD", "JPY", "KRW", "CNY", "USD", "THB"];
             const [form, setForm] = useState({ title:"", amount:"", curr:"HKD", cat:"餐飲" });
             
@@ -1672,15 +1722,6 @@
             const total = sumExpenses(trip.expenses || []);
             const dailyTotal = sumExpenses(list);
             const summary = day === 'Summary';
-            const categories = new Map(cats.map(c => [c.n, []]));
-            if (summary) {
-                for (const expense of trip.expenses || []) {
-                    const name = expense.cat || '未分類';
-                    if (!categories.has(name)) categories.set(name, []);
-                    categories.get(name).push(expense);
-                }
-            }
-
             return (
                 <div className="safe-top min-h-screen bg-white pb-20">
                     <div className="px-6 py-4 border-b flex justify-between items-center sticky top-0 bg-white z-50">
@@ -1729,16 +1770,7 @@
                                 </button>
                             ))}
                         </div>
-                        {summary ? <section className="modern-card p-4">
-                            <h3 className="font-bold mb-2">全程分類花費</h3>
-                            {!trip.expenses?.length ? <p className="text-sm text-gray-500">暫時未有記帳</p> :
-                                <dl className="divide-y">{Array.from(categories, ([name, items]) => (
-                                    <div key={name} className="flex justify-between items-baseline gap-3 py-2">
-                                        <dt>{name}</dt>
-                                        <dd className="font-semibold tabular-nums">{totalCurr} {sumExpenses(items).toLocaleString(undefined,{maximumFractionDigits:0})}</dd>
-                                    </div>
-                                ))}</dl>}
-                        </section> : <>
+                        {summary ? <ExpenseSummary expenses={trip.expenses || []} cats={cats} sumExpenses={sumExpenses} total={total} currency={totalCurr} /> : <>
                         <div ref={editor} style={{scrollMarginTop:90}} className={`p-5 rounded-[28px] space-y-3 mb-6 ${editingId ? 'bg-yellow-50 border border-yellow-200' : 'bg-gray-100'}`}>
                             <div className="flex gap-2">
                                 <select className="bg-white px-3 rounded-xl font-bold text-xs h-11 flex-1 shadow-sm border border-gray-100" value={form.curr} onChange={e=>setForm({...form, curr:e.target.value})}>
